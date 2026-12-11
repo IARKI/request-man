@@ -30,7 +30,19 @@ Download an installer from the [Releases](https://github.com/IARKI/request-man/r
 | Windows | `.msi` or `-setup.exe` |
 | macOS | `.dmg` (Intel and Apple Silicon) |
 
-The installers are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn on first launch. On macOS, right-click the app and choose Open.
+Windows builds are signed through the SignPath Foundation (see [Code signing policy](#code-signing-policy)). macOS builds are not signed yet, so Gatekeeper warns on first launch: right-click the app and choose Open.
+
+### Uninstall
+
+| Platform | How |
+| --- | --- |
+| Debian / Ubuntu | `sudo apt remove requestman` |
+| Fedora / RHEL | `sudo dnf remove RequestMan` |
+| AppImage | delete the file |
+| Windows | Settings → Apps → RequestMan → Uninstall |
+| macOS | drag RequestMan from Applications to the Trash |
+
+Uninstalling does not delete your data (see below). Remove the data folder yourself if you want it gone. RequestMan changes no system settings other than installing the app and its menu entry.
 
 ## Where data is stored
 
@@ -54,6 +66,29 @@ Restart `npm run tauri dev` after changing Rust code or `tauri.conf.json`.
 ## Releasing
 
 Push a tag such as `v0.1.1` (after bumping the version in `tauri.conf.json`, `package.json` and `Cargo.toml`). The GitHub Actions workflow builds installers for Linux, Windows and macOS and attaches them to a draft release.
+
+## Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. RequestMan has no telemetry, accounts or update checks. The only network traffic is the requests you send yourself.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+
+- **Scope:** only the Windows installers built from this repository by the GitHub Actions workflow in `.github/workflows/release.yml`. Nothing built elsewhere is signed, and no third-party binaries are signed under this project.
+- **Roles:**
+  - Authors and reviewers: the [committers](https://github.com/IARKI/request-man/graphs/contributors). Every change from a non-committer goes through a pull request that a committer reviews before it is merged (enforced by the `main` ruleset).
+  - Approvers: [IARKI](https://github.com/IARKI), who approves every signing request manually.
+- **Security:** all team members use multi-factor authentication on GitHub and SignPath.
+- **Privacy:** see [Privacy](#privacy).
+
+## License
+
+See [LICENSE](LICENSE).
+
+## Contributing
+
+Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## Project layout
 
