@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from "react";
+import { DYNAMIC_VARIABLES, dynamicSample } from "../lib/dynamic";
+import { useResolvedVars } from "../lib/useVars";
+
+interface Option {
+  name: string;
+  detail: string;
+  from: string;
+  color: string;
+}
+
+const VAR = /\{\{\s*(\$?[\w.-]+)\s*\}\}/g;
+
+interface Tip {
+  x: number;
+  y: number;
+  name: string;
+}
+
+/**
+ * A text input that colours {{variables}}: blue when defined, red when not. Hovering one shows its
+ * current value. The coloured text is drawn in a layer behind a transparent input, so typing,
+ * selection and the caret stay native.
+ */
+export default function VarInput({
+  value,
+  onChange,
+  className = "",
+  mirrorClassName = "",
+  ...rest
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  /** Classes for the input box itself (size, border, padding, font). */
+  className?: string;
+  mirrorClassName?: string;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "className">) {
+  const vars = useResolvedVars();
+  const back = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const [tip, setTip] = useState<Tip | null>(null);
+  const [caret, setCaret] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState<number | null>(null);
+
+  // Is the caret inside an unfinished "{{name"? Then offer the variables that start with what is typed.
+  const open = /\{\{\s*([\w.$-]*)$/.exec(value.slice(0, caret));
+  const query = open ? open[1] : "";
+  const start = open ? caret - open[0].length : -1;
+  const options: Option[] = open
+    ? [
+        ...vars.map((v) => ({ name: v.key, detail: v.secret ? "•••••••• (secret)" : v.value, from: v.from.environment, color: v.from.color })),
+        ...DYNAMIC_VARIABLES.map((n) => ({ name: n, detail: dynamicSample(n), from: "Generated", color: "#9aa1ac" })),
+      ]
+        .filter((o) => o.name.toLowerCase().startsWith(query.toLowerCase()) && o.name !== query)
+        .slice(0, 8)
+    : [];
+  const showList = focused && options.length > 0 && dismissed !== start;
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    if (!showList || !field.current) return;
+    const el = field.current;
+    const cs = getComputedStyle(el);
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const r = el.getBoundingClientRect();
+    const x = r.left + parseFloat(cs.paddingLeft) + ctx.measureText(value.slice(0, start)).width - el.scrollLeft;
+    setPos({ x: Math.min(Math.max(r.left, x), window.innerWidth - 360), y: r.bottom + 4 });
+    setActive(0);
+  }, [showList, start, query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const accept = (o: Option) => {
+    const after = value.slice(caret);
+    const tail = /^\s*\}\}/.exec(after);
+    const next = value.slice(0, start) + `{{${o.name}}}` + after.slice(tail ? tail[0].length : 0);
+    const at = start + o.name.length + 4;
+    onChange(next);
+    setDismissed(null);
+    requestAnimationFrame(() => {
+      field.current?.setSelectionRange(at, at);
+      setCaret(at);
+    });
+  };
+  const known = new Map(vars.map((v) => [v.key, v]));
+
+  const parts: React.ReactNode[] = [];
+  let last = 0;
+  for (const m of value.matchAll(VAR)) {
+    const i = m.index ?? 0;
+    parts.push(value.slice(last, i));
+    const ok = known.has(m[1]) || DYNAMIC_VARIABLES.includes(m[1]);
+    parts.push(
+      <span key={i} data-var={m[1]} className={ok ? "text-info" : "text-danger"}>
+        {m[0]}
+      </span>,
+    );
+    last = i + m[0].length;
+  }
+  parts.push(value.slice(last));
+
+  const sync = (e: React.SyntheticEvent<HTMLInputElement>) => {
+    if (back.current) back.current.scrollLeft = e.currentTarget.scrollLeft;
+  };
+
+  // The input sits on top, so find the variable underneath the pointer in the layer behind it.
+  const onMove = (e: React.MouseEvent) => {
+    const el = document.elementsFromPoint(e.clientX, e.clientY).find((n) => n instanceof HTMLElement && n.dataset.var !== undefined) as HTMLElement | undefined;
+    if (!el) return setTip(null);
+    const r = el.getBoundingClientRect();
+    setTip((t) => (t && t.name === el.dataset.var && t.x === r.left ? t : { x: r.left, y: r.bottom, name: el.dataset.var! }));
+  };
+
+  return (
+    <div className="relative flex-1" onMouseMove={onMove} onMouseLeave={() => setTip(null)}>
+      <div ref={back} aria-hidden="true" className={`absolute inset-0 flex items-center overflow-hidden ${className} ${mirrorClassName}`}>
+        <span className="whitespace-pre">{parts}</span>
+      </div>
+      <input
+        {...rest}
+        ref={field}
+        value={value}
+        role="combobox"
+        aria-expanded={showList}
+        aria-autocomplete="list"
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+        onKeyDown={(e) => {
+          if (showList) {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setActive((a) => (a + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
+              return;
+            }
+            if (e.key === "Enter" || e.key === "Tab") {
+              e.preventDefault();
+              accept(options[active]);
+              return;
+            }
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setDismissed(start);
+              return;
+            }
+          }
+          rest.onKeyDown?.(e);
+        }}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setCaret(e.target.selectionStart ?? e.target.value.length);
+          setDismissed(null);
+          sync(e);
+        }}
+        onScroll={sync}
+        onKeyUp={sync}
+        onClick={sync}
+        spellCheck={false}
+        className={`relative w-full text-transparent caret-fg selection:bg-accent/30 ${className}`}
+        style={{ background: "transparent" }}
+      />
+      {tip && !showList && <VarTip tip={tip} />}
+      {showList && (
+        <div role="listbox" aria-label="Variables" style={{ left: pos.x, top: pos.y }} className="fixed z-40 w-[340px] overflow-hidden rounded-xl border border-line bg-panel py-1 shadow-2xl">
+          {options.map((o, i) => (
+            <div
+              key={o.name}
+              role="option"
+              aria-selected={i === active}
+              onMouseDown={(e) => {
+                e.preventDefault(); // keep focus in the input
+                accept(o);
+              }}
+              onMouseEnter={() => setActive(i)}
+              className={`flex items-center gap-3 px-3 py-1.5 ${i === active ? "bg-raised" : ""}`}
+            >
+              <span className="font-mono text-info">{o.name}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted">{o.detail}</span>
+              <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted">
+                <span className="h-2 w-2 rounded-full" style={{ background: o.color }} />
+                {o.from}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function VarTip({ tip }: { tip: Tip }) {
+  const vars = useResolvedVars();
+  const v = vars.find((x) => x.key === tip.name);
+  const dynamic = DYNAMIC_VARIABLES.includes(tip.name);
+  return (
+    <div role="tooltip" style={{ left: tip.x, top: tip.y + 6 }} className="pointer-events-none fixed z-40 max-w-sm rounded-lg border border-line bg-panel px-3 py-2 text-xs shadow-2xl">
+      <div className="flex items-center gap-2 font-mono">
+        <span className={v || dynamic ? "text-info" : "text-danger"}>{tip.name}</span>
+        {v && (
+          <span className="flex items-center gap-1.5 font-sans text-muted">
+            <span className="h-2 w-2 rounded-full" style={{ background: v.from.color }} />
+            {v.from.environment}
+          </span>
+        )}
+      </div>
+      {v ? (
+        <>
+          <div className="mt-1 font-mono break-all">{v.secret ? <span className="text-muted">•••••••• (secret)</span> : v.value === "" ? <span className="text-muted">(empty)</span> : v.value}</div>
+          {v.overrides.length > 0 && <div className="mt-1 text-muted">Overrides {v.overrides.join(", ")}</div>}
+        </>
+      ) : dynamic ? (
+        <div className="mt-1 text-muted">Generated fresh each time you send.</div>
+      ) : (
+        <div className="mt-1 text-danger">Not defined. Select an environment that has it, or add it to the collection’s variables.</div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,16 @@
+const PATHS = {
+  plus: "M8 3v10M3 8h10",
+  folder: "M2 4.5h4l1.5 1.5H14v6.5H2z",
+  pencil: "M11 2.5l2.5 2.5-8 8H3v-2.5z",
+  trash: "M3 5h10M6 5V3h4v2M4.5 5l.7 8.5h5.6l.7-8.5",
+  copy: "M5.5 5.5h7v7h-7zM3.5 10.5v-7h7",
+  chevron: "M5.5 3l5 5-5 5",
+} as const;
+
+export default function Icon({ name, size = 14 }: { name: keyof typeof PATHS; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
