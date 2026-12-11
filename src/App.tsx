@@ -100,7 +100,7 @@ export default function App() {
     <div className="flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-raised bg-panel px-4">
         <span className="flex items-center gap-2.5 font-semibold">
-          <img src="/images/logo.jpeg" alt="" className="h-7 w-auto rounded-md" />
+          <img src="/images/logo.png" alt="" className="h-7 w-auto rounded-md" />
           RequestMan
         </span>
         <div className="flex items-center gap-2">
