@@ -52,7 +52,7 @@ Every request has a **Scripts** tab with two boxes:
 - **Pre-request script** runs before the request is built. Use it to change the request, or to set variables that the URL, headers or body then use.
 - **Post-response script** runs after the response arrives. Use it to read the response and store values such as a token.
 
-Scripts are plain JavaScript (modern syntax works). They run in a sandbox (QuickJS compiled to WebAssembly) with **no access to your files, the network, the page or the app**, so a script in an imported collection cannot do anything beyond reading and changing its own request. A script that runs longer than 2 seconds is stopped.
+Scripts are plain JavaScript (modern syntax works), with syntax colouring and autocompletion: type `rm.` to see what is available, use ↑/↓ and Enter or Tab to accept, Esc to dismiss. The **Reference** tab next to the two script tabs lists everything below with examples. They run in a sandbox (QuickJS compiled to WebAssembly) with **no access to your files, the network, the page or the app**, so a script in an imported collection cannot do anything beyond reading and changing its own request. A script that runs longer than 2 seconds is stopped.
 
 A failing pre-request script stops the request and shows the error. A failing post-response script keeps the response and shows the error in the response's **Console** tab. Anything you `rm.log(...)` or `console.log(...)` also appears there.
 
