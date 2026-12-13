@@ -34,6 +34,8 @@ export interface ScriptInput {
   resolved: Record<string, string>;
   /** The environment `rm.env` writes to: the highest-priority selected one. Null when none is selected. */
   env: { name: string; variables: Record<string, string> } | null;
+  /** Results of the earlier request blocks of a flow, for flow expressions: rm.flow.steps.login.status. */
+  flow?: { steps: Record<string, unknown>; prev: string | null };
 }
 
 export interface ScriptResult {
@@ -149,6 +151,7 @@ const PRELUDE = String.raw`
     };
   }
 
+  if (input.flow) rm.flow = input.flow;
   globalThis.rm = rm;
   globalThis.console = { log: logger, info: logger, warn: logger, error: logger };
   globalThis.__output = function () {

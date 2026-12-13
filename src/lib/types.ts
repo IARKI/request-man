@@ -20,6 +20,18 @@ export interface RequestItem {
   preScript?: string;
   /** JavaScript run after the response arrives. */
   postScript?: string;
+  /** A flow to run before this request is sent, for example to sign in. */
+  preFlow?: PreFlow;
+}
+
+export interface PreFlow {
+  flowId: string;
+  /** every: each send. session: first send after the app starts. missing: only while `variable` has no value. */
+  when: "every" | "session" | "missing";
+  /** The variable checked when `when` is "missing". */
+  variable?: string;
+  /** What to do if the flow ends in failure or errors. */
+  onFailure: "stop" | "continue";
 }
 
 export type BodyType = "none" | "json" | "text" | "xml" | "urlencoded" | "form-data";

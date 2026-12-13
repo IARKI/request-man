@@ -2,7 +2,7 @@ use std::{fs, io::ErrorKind, path::PathBuf};
 use tauri::{AppHandle, Manager};
 
 /// Only these files can be read or written from the frontend.
-const ALLOWED: [&str; 6] = ["collections", "environments", "history", "settings", "session", "requestenvs"];
+const ALLOWED: [&str; 7] = ["collections", "environments", "history", "settings", "session", "requestenvs", "flows"];
 
 fn file_path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
     if !ALLOWED.contains(&name) {

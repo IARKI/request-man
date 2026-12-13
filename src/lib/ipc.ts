@@ -71,7 +71,7 @@ export async function sendRequest(args: SendArgs): Promise<HttpResponse> {
   };
 }
 
-export type StoreName = "collections" | "environments" | "history" | "settings" | "session" | "requestenvs";
+export type StoreName = "collections" | "environments" | "history" | "settings" | "session" | "requestenvs" | "flows";
 const lsKey = (name: StoreName) => `requestman:${name}`;
 
 /** Returns null when the file does not exist yet. */

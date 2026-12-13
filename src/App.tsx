@@ -15,6 +15,7 @@ import { rootOf } from "./lib/tree";
 import { requestSave } from "./store/actions";
 import { useCollectionStore } from "./store/collectionStore";
 import { useEnvStore } from "./store/envStore";
+import { useFlowStore } from "./store/flowStore";
 import { useHistoryStore } from "./store/historyStore";
 import { useScriptVars } from "./store/scriptVarStore";
 import { useSettingsStore } from "./store/settingsStore";
@@ -34,7 +35,7 @@ export default function App() {
 
   useEffect(() => {
     // The session is restored last: it checks open tabs against the loaded collections.
-    void Promise.all([load(), loadCollections(), loadHistory(), loadSettings(), useRequestEnvStore.getState().load()])
+    void Promise.all([load(), loadCollections(), loadHistory(), loadSettings(), useRequestEnvStore.getState().load(), useFlowStore.getState().load()])
       .then(loadSession)
       .then(() => applyRequestEnvs(useRequestStore.getState().activeId));
   }, [load, loadCollections, loadHistory, loadSettings, loadSession]);
