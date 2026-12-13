@@ -10,6 +10,9 @@ import { allRequests } from "../FlowsPanel";
 import KeyValueEditor from "../KeyValueEditor";
 import MethodSelect from "../MethodSelect";
 import VarInput from "../VarInput";
+import Dialog from "../Dialog";
+import Icon from "../Icon";
+import { useState } from "react";
 
 const input = "h-8 w-full rounded-md border border-line bg-bg px-2 text-xs outline-none focus:border-accent";
 const mono = `${input} font-mono`;
@@ -41,11 +44,13 @@ export default function FlowInspector({ flow, block, onChange, onDelete }: { flo
     <aside aria-label="Block settings" className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-raised bg-panel">
       <div className="flex items-center justify-between px-4 py-3">
         <h2 className="font-semibold capitalize">{block.type === "final" ? "Final block" : `${block.type} block`}</h2>
-        <button onClick={onDelete} className="h-7 rounded-md border border-danger/50 bg-danger/15 px-2.5 text-xs font-medium text-danger hover:bg-danger/25">
-          Delete block
-        </button>
+        <span className="flex gap-1.5">
+          {block.type !== "final" && <ConnectionsButton flow={flow} block={block} onChange={onChange} />}
+          <button aria-label="Delete block" title="Delete block" onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-md border border-danger/50 bg-danger/15 text-danger hover:bg-danger/25">
+            <Icon name="trash" size={15} />
+          </button>
+        </span>
       </div>
-      <Connections flow={flow} block={block} onChange={onChange} />
       {block.type === "request" && <RequestInspector flow={flow} block={block} onChange={onChange} />}
       {block.type === "decision" && <DecisionInspector flow={flow} block={block} onChange={onChange} />}
       {block.type === "final" && <FinalInspector block={block} onChange={onChange} />}
@@ -376,9 +381,40 @@ function FinalInspector({ block, onChange }: { block: FinalBlock; onChange: (b: 
 
 /* ------------------------------- connections ------------------------------- */
 
+const iconBtn = "flex h-8 w-8 items-center justify-center rounded-md border border-line text-fg hover:bg-raised";
+
+/** Icon button that opens the connections dialog for a block. */
+function ConnectionsButton({ flow, block, onChange }: { flow: Flow; block: FlowBlock; onChange: (b: FlowBlock) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button aria-label="Connections" title="Connections" onClick={() => setOpen(true)} className={iconBtn}>
+        <Icon name="link" size={15} />
+      </button>
+      {open && (
+        <Dialog label="Connections" onClose={() => setOpen(false)} width={420}>
+          <ConnectionsBody flow={flow} block={block} onChange={onChange} onClose={() => setOpen(false)} />
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function DialogShell({ title, intro, children, onClose }: { title: string; intro: string; children: React.ReactNode; onClose: () => void }) {
+  return (
+    <div className="flex flex-col gap-3 p-5">
+      <h2 className="text-base font-semibold">{title}</h2>
+      <p className="text-[11px] text-muted">{intro}</p>
+      {children}
+      <button onClick={onClose} className="mt-1 h-9 self-end rounded-lg bg-accent px-4 text-xs font-semibold text-black">
+        Done
+      </button>
+    </div>
+  );
+}
+
 /** Every outgoing port of a block as a "go to" picker: the same thing as dragging a line, reachable without a mouse. */
-export function Connections({ flow, block, onChange }: { flow: Flow; block: FlowBlock; onChange: (b: FlowBlock) => void }) {
-  if (block.type === "final") return null;
+function ConnectionsBody({ flow, block, onChange, onClose }: { flow: Flow; block: FlowBlock; onChange: (b: FlowBlock) => void; onClose: () => void }) {
   const others = flow.blocks.filter((b) => b.id !== block.id);
   const nameOf = (b: FlowBlock) => (b.type === "request" ? b.key : b.name);
   const ports: { label: string; value: string | null; set: (to: string | null) => FlowBlock }[] =
@@ -387,13 +423,14 @@ export function Connections({ flow, block, onChange }: { flow: Flow; block: Flow
           { label: "When it gets a response → go to", value: block.next, set: (to) => ({ ...block, next: to }) },
           { label: "If the request fails → go to", value: block.onError, set: (to) => ({ ...block, onError: to }) },
         ]
-      : [
-          ...block.branches.map((br) => ({ label: `${br.name} → go to`, value: br.to, set: (to: string | null) => ({ ...block, branches: block.branches.map((x) => (x.id === br.id ? { ...x, to } : x)) }) })),
-          { label: "Else → go to", value: block.else, set: (to) => ({ ...block, else: to }) },
-        ];
+      : block.type === "decision"
+        ? [
+            ...block.branches.map((br) => ({ label: `${br.name} → go to`, value: br.to, set: (to: string | null) => ({ ...block, branches: block.branches.map((x) => (x.id === br.id ? { ...x, to } : x)) }) as FlowBlock })),
+            { label: "Else → go to", value: block.else, set: (to) => ({ ...block, else: to }) },
+          ]
+        : [];
   return (
-    <Section title="Connections">
-      <p className="text-[11px] text-muted">Drag from a dot on the block’s right edge to another block, or pick the next block here.</p>
+    <DialogShell title="Connections" intro="Choose where the flow goes next. This is the same as dragging a line from a dot on the block’s right edge." onClose={onClose}>
       {ports.map((p) => (
         <Field key={p.label} title={p.label}>
           <select aria-label={p.label} value={p.value ?? ""} onChange={(e) => onChange(p.set(e.target.value || null))} className={`${input} ${p.value ? "" : "border-warn/60"}`}>
@@ -406,27 +443,37 @@ export function Connections({ flow, block, onChange }: { flow: Flow; block: Flow
           </select>
         </Field>
       ))}
-    </Section>
+    </DialogShell>
   );
 }
 
 export function StartInspector({ flow, onChange }: { flow: Flow; onChange: (start: string | null) => void }) {
+  const [open, setOpen] = useState(false);
   return (
     <aside aria-label="Start settings" className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-raised bg-panel">
-      <div className="px-4 py-3 font-semibold">Start</div>
-      <Section title="Connections">
-        <p className="text-[11px] text-muted">Where the flow begins. Drag from the dot on Start to a block, or pick it here.</p>
-        <Field title="First block">
-          <select aria-label="First block" value={flow.start ?? ""} onChange={(e) => onChange(e.target.value || null)} className={`${input} ${flow.start ? "" : "border-warn/60"}`}>
-            <option value="">Not connected</option>
-            {flow.blocks.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.type === "request" ? b.key : b.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </Section>
+      <div className="flex items-center justify-between px-4 py-3">
+        <h2 className="font-semibold">Start</h2>
+        <button aria-label="Connections" title="Connections" onClick={() => setOpen(true)} className={iconBtn}>
+          <Icon name="link" size={15} />
+        </button>
+      </div>
+      <p className="px-4 text-[11px] text-muted">Where the flow begins. Drag from the dot on Start to a block, or use Connections.</p>
+      {open && (
+        <Dialog label="Connections" onClose={() => setOpen(false)} width={420}>
+          <DialogShell title="Connections" intro="Choose the first block of the flow." onClose={() => setOpen(false)}>
+            <Field title="First block">
+              <select aria-label="First block" value={flow.start ?? ""} onChange={(e) => onChange(e.target.value || null)} className={`${input} ${flow.start ? "" : "border-warn/60"}`}>
+                <option value="">Not connected</option>
+                {flow.blocks.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.type === "request" ? b.key : b.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </DialogShell>
+        </Dialog>
+      )}
     </aside>
   );
 }
