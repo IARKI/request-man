@@ -82,6 +82,14 @@ function autoConnect(flow: Flow, from: string | null, to: string): Flow {
   return flow;
 }
 
+/** "Success", then "Success 2", … among the blocks already in the flow. */
+function uniqueName(flow: Flow, base: string): string {
+  const used = new Set(flow.blocks.map((b) => (b.type === "request" ? b.key : b.name)));
+  let n = base;
+  for (let i = 2; used.has(n); i++) n = `${base} ${i}`;
+  return n;
+}
+
 function Canvas({ flowId }: { flowId: string }) {
   const flow = useFlowStore((s) => s.flows.find((f) => f.id === flowId));
   const update = useFlowStore((s) => s.update);
@@ -94,6 +102,7 @@ function Canvas({ flowId }: { flowId: string }) {
   const [panel, setPanel] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const [picker, setPicker] = useState(false);
+  const [finalMenu, setFinalMenu] = useState(false);
   // Sizes the canvas measured. Nodes are rebuilt from the flow on every change, so they must carry these or they flash hidden.
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
 
@@ -234,9 +243,29 @@ function Canvas({ flowId }: { flowId: string }) {
         <button className={tb} onClick={() => addBlock((_, pos) => newDecisionBlock("Decision", pos))}>
           + Decision
         </button>
-        <button className={tb} onClick={() => addBlock((_, pos) => newFinalBlock("Success", "success", pos))}>
-          + Final
-        </button>
+        <span className="relative">
+          <button className={tb} aria-expanded={finalMenu} aria-haspopup="menu" onClick={() => setFinalMenu(!finalMenu)}>
+            + Final ▾
+          </button>
+          {finalMenu && (
+            <div role="menu" className="absolute top-9 left-0 z-20 w-56 rounded-lg border border-line bg-panel py-1 shadow-xl">
+              {(["success", "failure"] as const).map((o) => (
+                <button
+                  key={o}
+                  role="menuitem"
+                  onClick={() => {
+                    setFinalMenu(false);
+                    addBlock((f, pos) => newFinalBlock(uniqueName(f, o === "success" ? "Success" : "Failure"), o, pos));
+                  }}
+                  className="flex w-full flex-col px-3 py-1.5 text-left hover:bg-raised"
+                >
+                  <span className={o === "success" ? "text-ok" : "text-danger"}>{o === "success" ? "Success" : "Failure"}</span>
+                  <span className="text-[11px] text-muted">{o === "success" ? "The flow worked. A request that runs it goes on." : "The flow failed. A request that runs it stops."}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </span>
         <span className="ml-auto flex items-center gap-2">
           <button onClick={() => setPanel(true)} className="text-xs" aria-label="Show problems">
             {errors > 0 && <span className="text-danger">{errors} error{errors > 1 ? "s" : ""}</span>}
@@ -267,6 +296,7 @@ function Canvas({ flowId }: { flowId: string }) {
             onPaneClick={() => {
               setSelected(null);
               setPicker(false);
+              setFinalMenu(false);
             }}
             onNodesDelete={(ns) => ns.forEach((n) => n.id !== START && deleteBlock(n.id))}
             onEdgesDelete={(es) => es.forEach((e) => e.sourceHandle && edit((f) => connect(f, e.source, e.sourceHandle!, null)))}
