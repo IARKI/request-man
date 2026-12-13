@@ -279,8 +279,13 @@ function rmItem(r: RequestItem): PM {
         : b.type === "form-data"
           ? { mode: "formdata", formdata: b.fields.map((f) => ({ key: f.key, type: f.kind, value: f.value, ...(f.enabled ? {} : { disabled: true }) })) }
           : { mode: "raw", raw: b.content, language: b.type };
+  const event = [
+    ...(r.preScript?.trim() ? [{ listen: "prerequest", script: { type: "text/javascript", exec: r.preScript.split("\n") } }] : []),
+    ...(r.postScript?.trim() ? [{ listen: "postresponse", script: { type: "text/javascript", exec: r.postScript.split("\n") } }] : []),
+  ];
   return {
     name: r.name,
+    ...(event.length ? { event } : {}),
     request: {
       method: r.method,
       header: rmRows(r.headers),
@@ -320,6 +325,12 @@ function rmRequest(item: PM): RequestItem {
   if (b.mode === "raw") r.body = { type: (["json", "text", "xml"] as const).find((t) => t === b.language) ?? "text", content: str(b.raw), fields: [] };
   else if (b.mode === "urlencoded") r.body = { type: "urlencoded", content: "", fields: arr(b.urlencoded).map(field) };
   else if (b.mode === "formdata") r.body = { type: "form-data", content: "", fields: arr(b.formdata).map(field) };
+  for (const e of arr(item.event)) {
+    const exec = (e.script as PM | undefined)?.exec;
+    const code = Array.isArray(exec) ? exec.map(str).join("\n") : str(exec);
+    if (e.listen === "prerequest") r.preScript = code;
+    else if (e.listen === "postresponse") r.postScript = code;
+  }
   const a = (req.auth ?? {}) as PM;
   const t = a.type;
   if (t === "bearer") r.auth = { type: "bearer", token: str(a.token) };

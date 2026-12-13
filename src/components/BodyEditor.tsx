@@ -1,3 +1,4 @@
+import { useScriptVars } from "../store/scriptVarStore";
 import { useMemo, useState } from "react";
 import { buildRequest } from "../lib/buildRequest";
 import { isValidJson, prettyJson } from "../lib/format";
@@ -23,10 +24,11 @@ export default function BodyEditor() {
   const set = (p: Partial<typeof body>) => patch({ body: { ...body, ...p } });
   const collections = useEnvStore((s) => s.collections);
   const selected = useEnvStore((s) => s.selected);
+  const scriptVars = useScriptVars((s) => s.vars);
   const jsonOk = useMemo(() => {
     if (body.type !== "json" || !body.content.trim()) return true;
-    return isValidJson(buildRequest(draft, resolveVariables(collections, selected)).body ?? "");
-  }, [body, draft, collections, selected]);
+    return isValidJson(buildRequest(draft, resolveVariables(collections, selected, null, scriptVars)).body ?? "");
+  }, [body, draft, collections, selected, scriptVars]);
   const raw = body.type === "json" || body.type === "text" || body.type === "xml";
 
   return (

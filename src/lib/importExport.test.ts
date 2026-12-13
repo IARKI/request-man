@@ -84,6 +84,16 @@ describe("RequestMan format", () => {
   folder.requests[0].auth = { type: "oauth2", tokenUrl: "t", clientId: "c", clientSecret: "", scope: "x", accessToken: "" };
   folder.requests[0].body = { type: "form-data", content: "", fields: [{ id: "1", key: "doc", value: "/a.txt", enabled: true, kind: "file" }, { id: "2", key: "n", value: "v", enabled: false, kind: "text" }] };
 
+  it("round-trips pre-request and post-response scripts", () => {
+    const f = structuredClone(folder);
+    f.requests[0].preScript = 'rm.variables.set("a", "1");\nrm.log("hi");';
+    f.requests[0].postScript = "rm.env.set('t', rm.response.json().t);";
+    const back = fromRequestMan(JSON.parse(JSON.stringify(toRequestMan(f))));
+    expect(back.requests[0].preScript).toBe('rm.variables.set("a", "1");\nrm.log("hi");');
+    expect(back.requests[0].postScript).toBe("rm.env.set('t', rm.response.json().t);");
+    expect(toRequestMan(folder)).not.toHaveProperty("item.0.event");
+  });
+
   it("labels itself and never exports secret values", () => {
     const out = toRequestMan(folder) as { info: { schema: string }; variable: { key: string; value: string; type: string }[] };
     expect(isRequestManFormat(out)).toBe(true);

@@ -1,3 +1,4 @@
+import { useScriptVars } from "../store/scriptVarStore";
 import { useState } from "react";
 import { interpolate, resolveVariables } from "../lib/resolve";
 import { fetchClientCredentialsToken } from "../lib/oauth";
@@ -28,7 +29,7 @@ export default function AuthEditor() {
 
   const getToken = async () => {
     if (auth.type !== "oauth2") return;
-    const vars = resolveVariables(collections, selected);
+    const vars = resolveVariables(collections, selected, null, useScriptVars.getState().vars);
     const fill = (t: string) => interpolate(t, vars).text;
     setStatus({ busy: true, error: null });
     try {

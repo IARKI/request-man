@@ -5,11 +5,11 @@ import { CANCELLED } from "../lib/ipc";
 import { useActiveTab } from "../store/requestStore";
 import JsonView from "./JsonView";
 
-type Tab = "body" | "preview" | "headers" | "cookies" | "raw";
+type Tab = "body" | "preview" | "headers" | "cookies" | "raw" | "console";
 const HIGHLIGHT_LIMIT = 200_000;
 
 export default function ResponseViewer() {
-  const { response, error, busy } = useActiveTab();
+  const { response, error, busy, script } = useActiveTab();
   const [tab, setTab] = useState<Tab>("body");
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
@@ -31,7 +31,7 @@ export default function ResponseViewer() {
 
   const shown = tab === "raw" ? (response?.body ?? "") : (view?.pretty ?? "");
   const matches = countMatches(shown, query);
-  const tabs: Tab[] = ["body", ...(view?.isHtml || view?.isImage ? (["preview"] as const) : []), "headers", "cookies", "raw"];
+  const tabs: Tab[] = ["body", ...(view?.isHtml || view?.isImage ? (["preview"] as const) : []), "headers", "cookies", "raw", ...(script.logs.length || script.error ? (["console"] as const) : [])];
   const current: Tab = tabs.includes(tab) ? tab : "body";
 
   const copy = async () => {
@@ -41,7 +41,7 @@ export default function ResponseViewer() {
     setTimeout(() => setCopied(false), 1200);
   };
 
-  const label = (t: Tab) => (t === "headers" ? `Headers (${response?.headers.length ?? 0})` : t === "cookies" ? `Cookies (${view?.cookies.length ?? 0})` : t);
+  const label = (t: Tab) => (t === "headers" ? `Headers (${response?.headers.length ?? 0})` : t === "cookies" ? `Cookies (${view?.cookies.length ?? 0})` : t === "console" ? `Console${script.error ? " ⚠" : ""}` : t);
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-2 border-t border-raised bg-panel px-4 py-3">
@@ -94,7 +94,14 @@ export default function ResponseViewer() {
           )}
 
           <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-raised bg-bg p-3">
-            {current === "headers" ? (
+            {current === "console" ? (
+              <div className="flex flex-col gap-1 font-mono text-xs">
+                {script.error && <div role="alert" className="text-danger">{script.error}</div>}
+                {script.logs.map((l, i) => (
+                  <div key={i} className="break-words whitespace-pre-wrap">{l}</div>
+                ))}
+              </div>
+            ) : current === "headers" ? (
               <table className="w-full text-left font-mono text-xs">
                 <tbody>
                   {response.headers.map(([k, v], i) => (

@@ -25,7 +25,7 @@ export interface CollectionVars {
  * Merge variables; the last definition of a key wins. Collection variables come first, so any
  * selected environment overrides them, and environments override each other in collection order.
  */
-export function resolveVariables(collections: EnvCollection[], selected: string[], collectionVars?: CollectionVars | null): ResolvedVar[] {
+export function resolveVariables(collections: EnvCollection[], selected: string[], collectionVars?: CollectionVars | null, scriptVars?: Record<string, string>): ResolvedVar[] {
   const active = new Set(selected);
   const byKey = new Map<string, ResolvedVar>();
   for (const v of collectionVars?.variables ?? []) {
@@ -51,6 +51,17 @@ export function resolveVariables(collections: EnvCollection[], selected: string[
         overrides: prev ? [...prev.overrides, prev.from.environment] : [],
       });
     }
+  }
+  // Variables set by scripts apply to this session and beat everything else.
+  for (const [key, value] of Object.entries(scriptVars ?? {})) {
+    const prev = byKey.get(key);
+    byKey.set(key, {
+      key,
+      value,
+      secret: prev?.secret ?? false,
+      from: { collection: "", environment: "Script variables", color: "#a78bfa" },
+      overrides: prev ? [...prev.overrides, prev.from.environment] : [],
+    });
   }
   return [...byKey.values()];
 }

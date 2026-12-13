@@ -12,6 +12,7 @@ A lightweight, local-first API client for the desktop, in the spirit of Postman.
 - **Auth:** bearer, basic, API key (header or query) and OAuth 2.0.
 - **Environments you design yourself:** group environments into collections, each "pick one" or "pick many", and combine them freely. You are never forced to pick one. Later collections override earlier ones. Save combinations as combos.
 - **Variables:** `{{name}}` in URLs, headers, bodies and auth. Resolved variables are blue, unresolved ones red, with the current value on hover and `{{` autocompletion. Collection variables, secret variables, and dynamic `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`.
+- **Scripts:** a pre-request and a post-response JavaScript script per request, to read the request or response and set variables (see [Scripts](#scripts)).
 - **Per-request environments:** optionally remember which environments each request uses (Settings).
 - **Collections and history:** nested folders, drag and drop, search, tabs, history of sent requests.
 - **Code generation:** cURL, Java (Unirest, OkHttp, java.net.http), JavaScript (fetch, Axios), Python, Go, PHP, C# and Ruby.
@@ -43,6 +44,67 @@ Windows builds are signed through the SignPath Foundation (see [Code signing pol
 | macOS | drag RequestMan from Applications to the Trash |
 
 Uninstalling does not delete your data (see below). Remove the data folder yourself if you want it gone. RequestMan changes no system settings other than installing the app and its menu entry.
+
+## Scripts
+
+Every request has a **Scripts** tab with two boxes:
+
+- **Pre-request script** runs before the request is built. Use it to change the request, or to set variables that the URL, headers or body then use.
+- **Post-response script** runs after the response arrives. Use it to read the response and store values such as a token.
+
+Scripts are plain JavaScript (modern syntax works). They run in a sandbox (QuickJS compiled to WebAssembly) with **no access to your files, the network, the page or the app**, so a script in an imported collection cannot do anything beyond reading and changing its own request. A script that runs longer than 2 seconds is stopped.
+
+A failing pre-request script stops the request and shows the error. A failing post-response script keeps the response and shows the error in the response's **Console** tab. Anything you `rm.log(...)` or `console.log(...)` also appears there.
+
+### The `rm` object
+
+| | |
+| --- | --- |
+| `rm.request.method`, `.url`, `.body` | Read or change them. Changes apply to this send only and are never saved into the request. `body` is the raw text for JSON, text and XML bodies. In a post-response script they describe what was actually sent, with variables filled in. |
+| `rm.request.headers` | `.get(name)`, `.set(name, value)`, `.remove(name)`, `.has(name)`, `.all()`. Names are case-insensitive. |
+| `rm.request.json()` | The body parsed as JSON. |
+| `rm.response` | Post-response only: `.status`, `.statusText`, `.ok`, `.timeMs`, `.size`, `.body`, `.text()`, `.json()`, `.headers.get(name)`, `.headers.has(name)`, `.headers.all()`. |
+| `rm.variables` | `.get(key)`, `.set(key, value)`, `.unset(key)`, `.has(key)`. Variables you set last until you close the app and take priority over environments. `get` also reads environment and collection variables. |
+| `rm.env` | `.get(key)`, `.set(key, value)`, `.unset(key)`, `.name`. Writes to the selected environment with the highest priority, and the change is saved. It throws a clear error if no environment is selected. |
+| `rm.resolve(text)` | Fills in `{{variables}}` in a string. |
+| `rm.uuid()` | A new random UUID. |
+| `rm.log(...)` | Writes to the Console tab. |
+
+Values you set are converted to text. Changes made before an error in a script are kept.
+
+### Examples
+
+Add a request id and use it in the URL:
+
+```js
+// pre-request
+rm.variables.set("requestId", rm.uuid());
+rm.request.headers.set("X-Request-Id", rm.variables.get("requestId"));
+```
+
+Log in once and reuse the token everywhere (the other requests use `{{token}}`):
+
+```js
+// post-response of the login request
+if (rm.response.ok) {
+  rm.env.set("token", rm.response.json().accessToken);
+} else {
+  rm.log("login failed", rm.response.status);
+}
+```
+
+Sign the body:
+
+```js
+// pre-request
+rm.request.body = JSON.stringify({ ...rm.request.json(), sentAt: new Date().toISOString() });
+```
+
+### Notes
+
+- Scripts are saved with the request and included in the **RequestMan** export and import format (as `prerequest` and `postresponse` events). Postman scripts use a different API (`pm.*`), so they are not imported or exported.
+- Scripts run in the desktop app and in the browser build.
+- There is no `rm.test` or assertions yet. Use `rm.log` to inspect values.
 
 ## Where data is stored
 

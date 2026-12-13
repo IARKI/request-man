@@ -10,6 +10,10 @@ import { useEnvStore } from "./envStore";
 import { useHistoryStore } from "./historyStore";
 import { normalizeRequest } from "../lib/normalize";
 import { useSettingsStore } from "./settingsStore";
+import { useScriptVars } from "./scriptVarStore";
+import { execute } from "../lib/scriptEngine";
+import { applyEnvChanges, applyRequestChanges, builtToScriptRequest, draftToScriptRequest, hasScript, responseToScript, scriptInput, writableEnv } from "../lib/scriptApply";
+import type { ScriptResult } from "../lib/scriptRuntime";
 
 export const newRequest = (): RequestItem => ({
   id: crypto.randomUUID(),
@@ -31,6 +35,8 @@ export interface Tab {
   response: HttpResponse | null;
   error: string | null;
   busy: boolean;
+  /** What the pre-request and post-response scripts logged on the last send, and how they failed. */
+  script: { logs: string[]; error: string | null };
 }
 
 const makeTab = (draft: RequestItem, saved: boolean): Tab => ({
@@ -40,6 +46,7 @@ const makeTab = (draft: RequestItem, saved: boolean): Tab => ({
   response: null,
   error: null,
   busy: false,
+  script: { logs: [], error: null },
 });
 
 /** Unsaved changes: edited since saving, or a never-saved tab that has something in it. */
@@ -144,52 +151,98 @@ export const useRequestStore = create<State>((set, get) => ({
     const tab = get().tabs.find((t) => t.id === get().activeId);
     if (!tab || tab.busy || !tab.draft.url.trim()) return;
     const id = tab.id;
-    const { collections, selected } = useEnvStore.getState();
-    const root = rootOf(useCollectionStore.getState().collections, id);
-    const built = buildRequest(tab.draft, resolveVariables(collections, selected, root ? { name: root.name, variables: root.variables ?? [] } : null));
-
-    // Catch a bad URL up front: the message can name the variables that are missing.
-    const invalid = validateUrl(built.url, built.missing);
-    if (invalid) {
-      set((s) => ({ tabs: mapTab(s.tabs, id, (t) => ({ ...t, response: null, error: invalid })) }));
-      return;
-    }
-
-    const record = {
-      request: structuredClone(tab.draft),
-      url: built.url,
-      environments: collections.flatMap((c) => c.environments).filter((e) => selected.includes(e.id)).map((e) => e.name),
+    const patchTab = (fn: (t: Tab) => Tab) => set((s) => ({ tabs: mapTab(s.tabs, id, fn) }));
+    const logs: string[] = [];
+    const vars = () => {
+      const { collections, selected } = useEnvStore.getState();
+      const root = rootOf(useCollectionStore.getState().collections, id);
+      return resolveVariables(collections, selected, root ? { name: root.name, variables: root.variables ?? [] } : null, useScriptVars.getState().vars);
     };
-    set((s) => ({ tabs: mapTab(s.tabs, id, (t) => ({ ...t, busy: true, error: null })) }));
+    /** Run a script and apply the variables it set. Returns null if the script failed. */
+    const runScript = async (phase: "pre" | "post", code: string, req: ReturnType<typeof draftToScriptRequest>, response?: HttpResponse): Promise<ScriptResult> => {
+      const { collections, selected } = useEnvStore.getState();
+      const env = writableEnv(collections, selected);
+      const scriptVars = useScriptVars.getState().vars;
+      const root = rootOf(useCollectionStore.getState().collections, id);
+      const resolved = resolveVariables(collections, selected, root ? { name: root.name, variables: root.variables ?? [] } : null);
+      const out = await execute(code, scriptInput(phase, req, response && responseToScript(response), scriptVars, resolved, env));
+      logs.push(...out.logs.map((l) => (phase === "pre" ? `[pre] ${l}` : `[post] ${l}`)));
+      useScriptVars.getState().replace(out.variables);
+      if (env && out.env) useEnvStore.getState().setVariables(env.id, applyEnvChanges(env.variables, out.env));
+      return out;
+    };
+    const scriptFailed = (phase: string, error: string) => `${phase} script failed: ${error}`;
+
+    patchTab((t) => ({ ...t, busy: true, error: null, script: { logs: [], error: null } }));
+    let draft = tab.draft;
+    let postError: string | null = null;
     try {
-      const st = useSettingsStore.getState();
-      const response = await sendRequest({
-        requestId: id,
-        method: built.method,
+      if (hasScript(draft.preScript)) {
+        const out = await runScript("pre", draft.preScript, draftToScriptRequest(draft));
+        if (out.error) {
+          const message = scriptFailed("Pre-request", out.error);
+          patchTab((t) => ({ ...t, response: null, error: message, script: { logs, error: message } }));
+          return;
+        }
+        try {
+          draft = applyRequestChanges(draft, out.request);
+        } catch (e) {
+          const message = scriptFailed("Pre-request", errorText(e));
+          patchTab((t) => ({ ...t, response: null, error: message, script: { logs, error: message } }));
+          return;
+        }
+      }
+
+      const built = buildRequest(draft, vars());
+      // Catch a bad URL up front: the message can name the variables that are missing.
+      const invalid = validateUrl(built.url, built.missing);
+      if (invalid) {
+        patchTab((t) => ({ ...t, response: null, error: invalid, script: { logs, error: null } }));
+        return;
+      }
+
+      const { collections, selected } = useEnvStore.getState();
+      const record = {
+        request: structuredClone(tab.draft),
         url: built.url,
-        headers: built.headers,
-        body: built.body,
-        multipart: built.multipart,
-        timeoutMs: st.timeoutSec * 1000,
-        followRedirects: st.followRedirects,
-        verifySsl: st.verifySsl,
-        proxy: st.proxy,
-      });
-      set((s) => ({ tabs: mapTab(s.tabs, id, (t) => ({ ...t, response })) }));
-      useHistoryStore.getState().add({
-        ...record,
-        status: response.status,
-        statusText: response.statusText,
-        error: null,
-        timeMs: response.timeMs,
-        sizeBytes: response.sizeBytes,
-      });
+        environments: collections.flatMap((c) => c.environments).filter((e) => selected.includes(e.id)).map((e) => e.name),
+      };
+      try {
+        const st = useSettingsStore.getState();
+        const response = await sendRequest({
+          requestId: id,
+          method: built.method,
+          url: built.url,
+          headers: built.headers,
+          body: built.body,
+          multipart: built.multipart,
+          timeoutMs: st.timeoutSec * 1000,
+          followRedirects: st.followRedirects,
+          verifySsl: st.verifySsl,
+          proxy: st.proxy,
+        });
+        patchTab((t) => ({ ...t, response }));
+        useHistoryStore.getState().add({
+          ...record,
+          status: response.status,
+          statusText: response.statusText,
+          error: null,
+          timeMs: response.timeMs,
+          sizeBytes: response.sizeBytes,
+        });
+        if (hasScript(draft.postScript)) {
+          const out = await runScript("post", draft.postScript, builtToScriptRequest(built), response);
+          if (out.error) postError = scriptFailed("Post-response", out.error);
+        }
+      } catch (e) {
+        const error = errorText(e);
+        patchTab((t) => ({ ...t, response: null, error }));
+        if (error !== CANCELLED) useHistoryStore.getState().add({ ...record, status: null, statusText: "", error, timeMs: null, sizeBytes: null });
+      }
     } catch (e) {
-      const error = errorText(e);
-      set((s) => ({ tabs: mapTab(s.tabs, id, (t) => ({ ...t, response: null, error })) }));
-      if (error !== CANCELLED) useHistoryStore.getState().add({ ...record, status: null, statusText: "", error, timeMs: null, sizeBytes: null });
+      patchTab((t) => ({ ...t, response: null, error: errorText(e) }));
     } finally {
-      set((s) => ({ tabs: mapTab(s.tabs, id, (t) => ({ ...t, busy: false })) }));
+      patchTab((t) => ({ ...t, busy: false, script: { logs, error: postError ?? t.script.error } }));
     }
   },
 

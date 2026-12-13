@@ -10,14 +10,16 @@ import { useCollectionStore } from "../store/collectionStore";
 import { isDirty, useActiveTab, useRequestStore } from "../store/requestStore";
 import MethodSelect from "./MethodSelect";
 import VarInput from "./VarInput";
+import { useScriptVars } from "../store/scriptVarStore";
 import HeadersEditor from "./HeadersEditor";
 import CodeDialog from "./CodeDialog";
 import AuthEditor from "./AuthEditor";
+import ScriptsEditor from "./ScriptsEditor";
 import BodyEditor from "./BodyEditor";
 import KeyValueEditor from "./KeyValueEditor";
 import VariableChips from "./VariableChips";
 
-type Tab = "params" | "headers" | "body" | "auth";
+type Tab = "params" | "headers" | "body" | "auth" | "scripts";
 
 export default function RequestEditor() {
   const active = useActiveTab();
@@ -40,10 +42,11 @@ export default function RequestEditor() {
     }
   };
 
+  const scriptVars = useScriptVars((s) => s.vars);
   const root = useMemo(() => rootOf(saved, draft.id), [saved, draft.id]);
   const vars = useMemo(
-    () => resolveVariables(collections, selected, root ? { name: root.name, variables: root.variables ?? [] } : null),
-    [collections, selected, root],
+    () => resolveVariables(collections, selected, root ? { name: root.name, variables: root.variables ?? [] } : null, scriptVars),
+    [collections, selected, root, scriptVars],
   );
   const built = useMemo(() => buildRequest(draft, vars), [draft, vars]);
   const count = (rows: RequestItem["params"]) => rows.filter((r) => r.enabled && r.key.trim()).length;
@@ -53,6 +56,7 @@ export default function RequestEditor() {
     { id: "headers", label: "Headers", badge: count(draft.headers) ? String(count(draft.headers)) : "" },
     { id: "body", label: "Body", badge: draft.body.type !== "none" ? "•" : "" },
     { id: "auth", label: "Auth", badge: draft.auth.type !== "none" ? "•" : "" },
+    { id: "scripts", label: "Scripts", badge: draft.preScript?.trim() || draft.postScript?.trim() ? "•" : "" },
   ];
 
   return (
@@ -126,6 +130,7 @@ export default function RequestEditor() {
         {tab === "headers" && <HeadersEditor rows={draft.headers} onChange={(headers) => patch({ headers })} built={built} />}
         {tab === "body" && <BodyEditor />}
         {tab === "auth" && <AuthEditor />}
+        {tab === "scripts" && <ScriptsEditor />}
       </div>
       {codeOpen && (
         <CodeDialog

@@ -16,6 +16,7 @@ import { requestSave } from "./store/actions";
 import { useCollectionStore } from "./store/collectionStore";
 import { useEnvStore } from "./store/envStore";
 import { useHistoryStore } from "./store/historyStore";
+import { useScriptVars } from "./store/scriptVarStore";
 import { useSettingsStore } from "./store/settingsStore";
 import { useActiveTab, useRequestStore } from "./store/requestStore";
 
@@ -69,10 +70,11 @@ export default function App() {
 
   const used = useMemo(() => [...new Set(requestTexts(draft).flatMap(extractVariables))], [draft]);
   const saved = useCollectionStore((s) => s.collections);
+  const scriptVars = useScriptVars((s) => s.vars);
   const missing = useMemo(() => {
     const root = rootOf(saved, activeId);
-    return buildRequest(draft, resolveVariables(collections, selected, root ? { name: root.name, variables: root.variables ?? [] } : null)).missing;
-  }, [draft, collections, selected, saved, activeId]);
+    return buildRequest(draft, resolveVariables(collections, selected, root ? { name: root.name, variables: root.variables ?? [] } : null, scriptVars)).missing;
+  }, [draft, collections, selected, saved, activeId, scriptVars]);
   const notices = useNotices((s) => s.items);
 
   // Closing the window writes anything still waiting to be saved first.

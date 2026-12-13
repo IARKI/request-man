@@ -16,6 +16,10 @@ export interface RequestItem {
   headers: KeyValue[];
   body: Body;
   auth: Auth;
+  /** JavaScript run before the request is built. Undefined means none. */
+  preScript?: string;
+  /** JavaScript run after the response arrives. */
+  postScript?: string;
 }
 
 export type BodyType = "none" | "json" | "text" | "xml" | "urlencoded" | "form-data";
