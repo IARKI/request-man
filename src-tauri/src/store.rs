@@ -1,34 +1,29 @@
-use std::{fs, io::ErrorKind, path::PathBuf};
-use tauri::{AppHandle, Manager};
+use crate::db::{self, Db};
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager, State};
 
-/// Only these files can be read or written from the frontend.
-const ALLOWED: [&str; 7] = ["collections", "environments", "history", "settings", "session", "requestenvs", "flows"];
-
-fn file_path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
-    if !ALLOWED.contains(&name) {
-        return Err(format!("Unknown data file: {name}"));
-    }
+/// The folder that holds the database (and, from older versions, the JSON files that are moved into it).
+pub fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join(format!("{name}.json")))
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
 }
 
-/// Returns None when the file does not exist yet.
+/// Returns None when nothing was saved under this name yet. Data from older versions, which kept one JSON
+/// file per name, is moved into the database the first time it is asked for.
 #[tauri::command]
-pub fn load_data(app: AppHandle, name: String) -> Result<Option<String>, String> {
-    match fs::read_to_string(file_path(&app, &name)?) {
-        Ok(s) => Ok(Some(s)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e.to_string()),
-    }
+pub fn load_data(app: AppHandle, db: State<Db>, name: String) -> Result<Option<String>, String> {
+    let dir = data_dir(&app)?;
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::migrate_legacy(&mut conn, &dir, &name)?;
+    db::load(&conn, &name)
 }
 
-/// Validates JSON, then writes atomically (temp file + rename) so a crash cannot corrupt data.
+/// Validates the JSON, then replaces the stored rows for `name` in one transaction, so a crash cannot leave half a save.
 #[tauri::command]
-pub fn save_data(app: AppHandle, name: String, content: String) -> Result<(), String> {
-    serde_json::from_str::<serde_json::Value>(&content).map_err(|e| format!("Invalid JSON: {e}"))?;
-    let path = file_path(&app, &name)?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, content).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+pub fn save_data(app: AppHandle, db: State<Db>, name: String, content: String) -> Result<(), String> {
+    let dir = data_dir(&app)?;
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    db::migrate_legacy(&mut conn, &dir, &name)?;
+    db::save(&mut conn, &name, &content)
 }

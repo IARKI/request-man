@@ -4,7 +4,7 @@
 
 # RequestMan
 
-A lightweight, local-first API client for the desktop, in the spirit of Postman. Built with Tauri 2, React and Rust. Your data stays on your machine as plain JSON files.
+A lightweight, local-first API client for the desktop, in the spirit of Postman. Built with Tauri 2, React and Rust. Your data stays on your machine in a local SQLite database.
 
 ## Features
 
@@ -157,7 +157,11 @@ A request cannot run a flow that contains it, directly or through other flows. T
 
 ## Where data is stored
 
-Collections, environments, flows, history and settings are JSON files in the app's data directory (on Linux, `~/.local/share/com.requestman.app`). Back them up or sync them like any other file. Secret values and credentials you type into requests are stored there as plain text.
+Everything is saved in one SQLite database, `requestman.db`, in the app's data directory (on Linux, `~/.local/share/com.requestman.app`; on macOS, `~/Library/Application Support/com.requestman.app`; on Windows, `%APPDATA%\com.requestman.app`). Collections, folders, requests, environments and their variables, combos, flows and their blocks, history, settings and open tabs each have their own tables. Every save is one transaction, so a crash cannot leave half a save. You can open the file with any SQLite tool to look at your data, and back it up by copying it while the app is closed (it also creates `requestman.db-wal` and `-shm` files next to it while running).
+
+Earlier versions kept one JSON file per kind of data. The first time the new version starts it moves those files into the database and keeps the originals in a `legacy-json` folder as a backup. If one of them cannot be read, it is left where it is and the app tells you instead of starting empty.
+
+Secret values and credentials you type into requests are stored in the database as plain text.
 
 ## Develop
 
@@ -194,6 +198,6 @@ Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ```
 src/            React UI (components, zustand stores, lib/ for pure logic and tests)
-src-tauri/      Rust backend: HTTP sender (http.rs) and file storage (store.rs)
+src-tauri/      Rust backend: HTTP sender (http.rs) and SQLite storage (db.rs, store.rs)
 public/images/  Logos
 ```
