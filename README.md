@@ -159,8 +159,6 @@ A request cannot run a flow that contains it, directly or through other flows. T
 
 Everything is saved in one SQLite database, `requestman.db`, in the app's data directory (on Linux, `~/.local/share/com.requestman.app`; on macOS, `~/Library/Application Support/com.requestman.app`; on Windows, `%APPDATA%\com.requestman.app`). Collections, folders, requests, environments and their variables, combos, flows and their blocks, history, settings and open tabs each have their own tables. Every save is one transaction, so a crash cannot leave half a save. You can open the file with any SQLite tool to look at your data, and back it up by copying it while the app is closed (it also creates `requestman.db-wal` and `-shm` files next to it while running).
 
-Earlier versions kept one JSON file per kind of data. The first time the new version starts it moves those files into the database and keeps the originals in a `legacy-json` folder as a backup. If one of them cannot be read, it is left where it is and the app tells you instead of starting empty.
-
 Secret values and credentials you type into requests are stored in the database as plain text.
 
 ## Develop

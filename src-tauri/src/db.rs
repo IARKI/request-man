@@ -464,27 +464,6 @@ fn prune_block(mut b: Map<String, Value>) -> Map<String, Value> {
     b
 }
 
-/* ---------------------------- moving old JSON files in ---------------------------- */
-
-/// If `name` was never saved to the database and an old `<name>.json` exists in `dir`, import it and move the
-/// file to `dir/legacy-json/` as a backup. Returns an error (leaving the file in place) if it cannot be read,
-/// so the app does not treat the data as missing and overwrite it.
-pub fn migrate_legacy(conn: &mut Connection, dir: &Path, name: &str) -> Res<()> {
-    if !NAMES.contains(&name) {
-        return Err(format!("Unknown data file: {name}"));
-    }
-    let file = dir.join(format!("{name}.json"));
-    if !file.exists() || is_saved(conn, name)? {
-        return Ok(());
-    }
-    let text = std::fs::read_to_string(&file).map_err(|e| format!("Could not read the old {name}.json: {e}"))?;
-    save(conn, name, &text).map_err(|e| format!("Could not move the old {name}.json into the database: {e}. The file was left untouched."))?;
-    let backup = dir.join("legacy-json");
-    std::fs::create_dir_all(&backup).map_err(err)?;
-    std::fs::rename(&file, backup.join(format!("{name}.json"))).map_err(err)?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,55 +561,6 @@ mod tests {
         save(&mut c, "collections", &json!({ "collections": [ { "id": "c", "name": "A", "requests": [req("r1")], "folders": [] } ] }).to_string()).unwrap();
         let (m, url): (String, String) = c.query_row("SELECT method, url FROM requests WHERE id = 'r1'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
         assert_eq!((m.as_str(), url.as_str()), ("POST", "https://x.test/{{p}}"));
-    }
-
-    #[test]
-    fn legacy_json_files_are_moved_in_once_and_kept_as_backup() {
-        let dir = std::env::temp_dir().join(format!("requestman-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let doc = json!({ "flows": [ { "id": "f", "name": "Old", "start": null, "blocks": [] } ] });
-        std::fs::write(dir.join("flows.json"), doc.to_string()).unwrap();
-        let mut c = mem();
-        migrate_legacy(&mut c, &dir, "flows").unwrap();
-        assert!(!dir.join("flows.json").exists());
-        assert!(dir.join("legacy-json").join("flows.json").exists());
-        assert_eq!(serde_json::from_str::<Value>(&load(&c, "flows").unwrap().unwrap()).unwrap(), doc);
-        // nothing to do the second time, and a name with no file stays unsaved
-        migrate_legacy(&mut c, &dir, "flows").unwrap();
-        migrate_legacy(&mut c, &dir, "history").unwrap();
-        assert_eq!(load(&c, "history").unwrap(), None);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_broken_legacy_file_is_reported_and_left_alone() {
-        let dir = std::env::temp_dir().join(format!("requestman-test-bad-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("collections.json"), "{ broken").unwrap();
-        let mut c = mem();
-        assert!(migrate_legacy(&mut c, &dir, "collections").is_err());
-        assert!(dir.join("collections.json").exists());
-        assert_eq!(load(&c, "collections").unwrap(), None);
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// Run by hand against a copy of real data: `RM_SAMPLE_DIR=/path cargo test real_files -- --ignored`.
-    #[test]
-    #[ignore]
-    fn real_files_survive_the_move() {
-        let dir = std::path::PathBuf::from(std::env::var("RM_SAMPLE_DIR").expect("set RM_SAMPLE_DIR"));
-        let mut c = mem();
-        for name in NAMES {
-            let file = dir.join(format!("{name}.json"));
-            let Ok(text) = std::fs::read_to_string(&file) else { continue };
-            let before: Value = serde_json::from_str(&text).unwrap();
-            migrate_legacy(&mut c, &dir, name).unwrap();
-            let after: Value = serde_json::from_str(&load(&c, name).unwrap().unwrap()).unwrap();
-            assert_eq!(after, before, "{name}");
-            println!("{name}: ok");
-        }
     }
 
     #[test]
