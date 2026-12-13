@@ -1,6 +1,8 @@
 import { fromPostmanEnv, fromRequestManEnvs, isPostmanEnv, isRequestManEnvs, type ImportedEnvs } from "./envExport";
 import { normalizeRequest } from "./normalize";
 import { newFolder } from "./tree";
+import { fromFlowBundle, isFlowBundle } from "./flowExport";
+import type { Flow } from "./flowTypes";
 import type { Auth, Body, BodyField, Folder, KeyValue, Method, RequestItem, Variable } from "./types";
 
 const id = () => crypto.randomUUID();
@@ -269,7 +271,7 @@ export const REQUESTMAN_SCHEMA = "https://requestman.app/schema/collection/v1.js
 
 const rmRows = (rows: KeyValue[]) => rows.filter((r) => r.key.trim() !== "").map((r) => ({ key: r.key, value: r.value, ...(r.enabled ? {} : { disabled: true }) }));
 
-function rmItem(r: RequestItem): PM {
+export function rmItem(r: RequestItem): PM {
   const b = r.body;
   const body: PM =
     b.type === "none"
@@ -314,7 +316,7 @@ export function toRequestMan(f: Folder): PM {
   };
 }
 
-function rmRequest(item: PM): RequestItem {
+export function rmRequest(item: PM): RequestItem {
   const req = (item.request ?? {}) as PM;
   const r = blank(str(item.name) || "Request");
   r.method = asMethod(str(req.method) || "GET");
@@ -361,7 +363,7 @@ export function fromRequestMan(json: unknown): Folder {
 }
 
 /** Decide what pasted or loaded text is and turn it into something to add. */
-export type Imported = { kind: "request"; request: RequestItem } | { kind: "collection"; folder: Folder } | { kind: "environments"; envs: ImportedEnvs };
+export type Imported = { kind: "request"; request: RequestItem } | { kind: "collection"; folder: Folder } | { kind: "environments"; envs: ImportedEnvs } | { kind: "flows"; flows: Flow[]; folder: Folder };
 export function parseImport(text: string): Imported {
   const t = text.trim();
   if (!t) throw new Error("Nothing to import. Paste a cURL command or a Postman collection.");
@@ -372,6 +374,7 @@ export function parseImport(text: string): Imported {
     } catch {
       throw new Error("This looks like JSON but could not be parsed. Is it complete?");
     }
+    if (isFlowBundle(json)) return { kind: "flows", ...fromFlowBundle(json) };
     if (isRequestManEnvs(json)) return { kind: "environments", envs: fromRequestManEnvs(json) };
     if (isPostmanEnv(json)) return { kind: "environments", envs: fromPostmanEnv(json) };
     return { kind: "collection", folder: isRequestManFormat(json) ? fromRequestMan(json) : fromPostman(json) };

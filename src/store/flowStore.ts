@@ -18,6 +18,8 @@ interface State {
   remove: (id: string) => void;
   /** Add flows read from an import after the existing ones. */
   importFlows: (flows: Flow[]) => void;
+  /** Add flows exactly as given, keeping their ids (they already point at each other). */
+  addMany: (flows: Flow[]) => void;
 }
 
 export const useFlowStore = create<State>((set, get) => ({
@@ -50,6 +52,7 @@ export const useFlowStore = create<State>((set, get) => ({
     return copy.id;
   },
   remove: (id) => set((s) => ({ flows: s.flows.filter((f) => f.id !== id) })),
+  addMany: (flows) => set((s) => ({ flows: [...s.flows, ...flows.map(normalizeFlow)] })),
   importFlows: (flows) => set((s) => ({ flows: [...s.flows, ...flows.map((f) => ({ ...normalizeFlow(f), id: crypto.randomUUID() }))] })),
 }));
 

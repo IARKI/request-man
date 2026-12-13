@@ -1,9 +1,11 @@
 import { useRef, useState } from "react";
 import { parseImport, toCurl, toPostman, toRequestMan, type Imported } from "../lib/importExport";
-import { folderOptions } from "../lib/tree";
+import { toFlowBundle } from "../lib/flowExport";
+import { findRequest, folderOptions } from "../lib/tree";
 import type { Folder, RequestItem, Variable } from "../lib/types";
 import { useCollectionStore } from "../store/collectionStore";
 import { useEnvStore } from "../store/envStore";
+import { useFlowStore } from "../store/flowStore";
 import { useRequestStore } from "../store/requestStore";
 import Dialog from "./Dialog";
 
@@ -29,6 +31,9 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     const store = useCollectionStore.getState();
     if (parsed.kind === "environments") {
       useEnvStore.getState().importEnvironments(parsed.envs.collections, parsed.envs.combos);
+    } else if (parsed.kind === "flows") {
+      if (parsed.folder.requests.length) store.importCollection(parsed.folder);
+      useFlowStore.getState().addMany(parsed.flows);
     } else if (parsed.kind === "collection") {
       store.importCollection(parsed.folder);
     } else {
@@ -44,7 +49,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     <Dialog label="Import" onClose={onClose} width={560}>
       <div className="px-5 pt-5 pb-1 text-base font-semibold">Import</div>
       <div className="flex flex-col gap-3 px-5 py-4">
-        <div className="text-muted">Paste a cURL command, a Postman or RequestMan collection, or a Postman or RequestMan environments file, or choose a file.</div>
+        <div className="text-muted">Paste a cURL command, a Postman or RequestMan collection, a RequestMan flow file, or a Postman or RequestMan environments file, or choose a file.</div>
         <textarea
           aria-label="Text to import"
           value={text}
@@ -193,6 +198,57 @@ export function CollectionVariablesDialog({ folder, onClose }: { folder: Folder;
           className={primary}
         >
           Save
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Export one flow with the requests it uses (and the flows those run first), as a file others can import. */
+export function ExportFlowDialog({ flowId, onClose }: { flowId: string; onClose: () => void }) {
+  const flows = useFlowStore((s) => s.flows);
+  const collections = useCollectionStore((s) => s.collections);
+  const flow = flows.find((f) => f.id === flowId);
+  const [copied, setCopied] = useState(false);
+  if (!flow) return null;
+  const bundle = toFlowBundle(flow.name, [flow.id], flows, (id) => findRequest(collections, id)?.request);
+  const text = JSON.stringify(bundle, null, 2);
+  const extra = (bundle.flows as unknown[]).length - 1;
+  const reqs = (bundle.requests as unknown[]).length;
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${flow.name.replace(/[^\w.-]+/g, "_")}.requestman-flow.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return (
+    <Dialog label="Export flow" onClose={onClose} width={560}>
+      <div className="px-5 pt-5 pb-1 text-base font-semibold">Export “{flow.name}”</div>
+      <div className="flex flex-col gap-3 px-5 py-4">
+        <textarea readOnly aria-label="Exported text" value={text} className="h-56 w-full resize-y rounded-lg border border-line bg-bg p-3 font-mono text-xs outline-none" onFocus={(e) => e.currentTarget.select()} />
+        <div className="text-muted">
+          Includes {reqs} saved request{reqs === 1 ? "" : "s"}
+          {extra > 0 ? ` and ${extra} more flow${extra === 1 ? "" : "s"} they run first` : ""}, so it works when imported elsewhere. Environments and secret variable values are never included; anything typed straight into a request, such as a token, is.
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 border-t border-raised px-5 py-3.5">
+        <button onClick={download} className={btn}>
+          Save as file
+        </button>
+        <button
+          onClick={async () => {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1200);
+          }}
+          className={primary}
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+        <button onClick={onClose} className={btn}>
+          Close
         </button>
       </div>
     </Dialog>

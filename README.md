@@ -13,10 +13,11 @@ A lightweight, local-first API client for the desktop, in the spirit of Postman.
 - **Environments you design yourself:** group environments into collections, each "pick one" or "pick many", and combine them freely. You are never forced to pick one. Later collections override earlier ones. Save combinations as combos.
 - **Variables:** `{{name}}` in URLs, headers, bodies and auth. Resolved variables are blue, unresolved ones red, with the current value on hover and `{{` autocompletion. Collection variables, secret variables, and dynamic `{{$guid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`.
 - **Scripts:** a pre-request and a post-response JavaScript script per request, to read the request or response and set variables (see [Scripts](#scripts)).
+- **Flows:** chain saved requests on a canvas and decide what happens next from each response, for example to sign in before another request (see [Flows](#flows)).
 - **Per-request environments:** optionally remember which environments each request uses (Settings).
 - **Collections and history:** nested folders, drag and drop, search, tabs, history of sent requests.
 - **Code generation:** cURL, Java (Unirest, OkHttp, java.net.http), JavaScript (fetch, Axios), Python, Go, PHP, C# and Ruby.
-- **Import and export:** cURL, Postman collections, Postman environments, and RequestMan's own JSON formats for collections and environments. Combinations of environments export to Postman as one merged environment. Secret values are left out unless you ask for them.
+- **Import and export:** cURL, Postman collections, Postman environments, RequestMan's own JSON formats for collections and environments, and flow files. Combinations of environments export to Postman as one merged environment. Secret values are left out unless you ask for them.
 - **Settings:** timeout, redirects, SSL verification, proxy, light and dark theme.
 
 ## Install
@@ -106,9 +107,57 @@ rm.request.body = JSON.stringify({ ...rm.request.json(), sentAt: new Date().toIS
 - Scripts run in the desktop app and in the browser build.
 - There is no `rm.test` or assertions yet. Use `rm.log` to inspect values.
 
+## Flows
+
+A flow is a small diagram that runs saved requests one after another and decides what to do next from each response. The typical use is an authorization flow that a request runs before it is sent.
+
+Open the **Flows** tab in the sidebar and press **+** to create one. On the canvas:
+
+- **Start** is where the flow begins. Every flow needs a path from Start to a Final block.
+- **Request** runs one of your saved requests (**+ Request** opens a searchable tree of your collections). It has two exits: **Done** when a response came back (of any status, a 404 is still a response) and **Failed** when there was no response (network error, bad URL, a script that threw). Pick the environments the step uses, or use the ones selected at the top.
+- **Decision** checks its branches from the top and follows the first one that matches, or **Else**. A branch has one or more conditions, combined with all or any.
+- **Final** ends the flow as a **success** or a **failure**, with an optional message and **output variables**.
+
+Add blocks with the toolbar. A new block attaches itself to the block you have selected. To connect by hand, drag from a dot on a block's right edge to another block, or use the link button in the block's settings. Open (unconnected) dots pulse. The trash button deletes a block.
+
+### Reading earlier responses
+
+Each request block has a name (its key). Later blocks, and decisions, can read its response:
+
+| Write | Gives |
+| --- | --- |
+| `{{steps.login.status}}` | status code of the step named `login` |
+| `{{steps.login.body.data.token}}` | a field of its JSON body (arrays: `items.0.id`) |
+| `{{steps.login.header.content-type}}` | a response header |
+| `{{prev.status}}` | same, for the request that ran just before |
+
+These work in a request's URL, headers and body (when the request runs inside a flow), in conditions, and in Final messages and outputs.
+
+### Conditions
+
+A condition checks the **status code**, a **body field**, a **header**, the **response time**, a **variable**, or a **JavaScript expression**, by default on the previous request or on any named step. Operators: exists, does not exist, is empty, equals, does not equal, contains, starts with, ends with, matches a pattern, less than, at most, greater than, at least, in range (`200-299`), is one of (`401, 403`), is a number, is text, is true, is false. Numbers compare as numbers. The value may use `{{variables}}`.
+
+An expression is a script in the same sandbox as [Scripts](#scripts) with the earlier steps available, for example `rm.flow.steps.login.json.role === "admin"`. Its truthiness is the answer.
+
+### Running a flow
+
+Press **Run**. It sends real requests with the selected environments and fills in a trace: each step with its status and time, which branch each decision took and what every condition found, and where it ended. The path it took is highlighted on the canvas. The **Problems** list shows what must be fixed first: unconnected exits, a missing Final block, duplicate step names, references to steps that do not exist, and so on. There are no loops in this version, and a run stops after 100 blocks.
+
+A Final block's output variables can be kept as variables until the app closes (like script variables) and, optionally, saved into the selected environment with the highest priority.
+
+### Running a flow before a request
+
+Open a request's **Flow** tab and choose a flow. Choose when it runs: every send, once after the app starts, or only while a variable (such as `token`) has no value. Choose what happens if the flow ends in failure or cannot finish: do not send the request (and show why), or send it anyway. The flow runs before the request's pre-request script, so what it sets is available to both.
+
+A request cannot run a flow that contains it, directly or through other flows. Those flows are greyed out, and a request that runs a flow is greyed out when you add requests to that flow. When a flow contains a request that has its own flow, a checkbox on the block decides whether that request's flow runs first (off by default).
+
+### Export and import
+
+**Export** in the flow toolbar produces a file with the flow, the saved requests its blocks use, and any flows those requests run first. **Import** accepts it and adds the requests as a new collection and the flows next to your own, with a request's pre-flow reconnected. Collection exports do not include flows. Environments and secret values are never included.
+
 ## Where data is stored
 
-Collections, environments, history and settings are JSON files in the app's data directory (on Linux, `~/.local/share/com.requestman.app`). Back them up or sync them like any other file. Secret values and credentials you type into requests are stored there as plain text.
+Collections, environments, flows, history and settings are JSON files in the app's data directory (on Linux, `~/.local/share/com.requestman.app`). Back them up or sync them like any other file. Secret values and credentials you type into requests are stored there as plain text.
 
 ## Develop
 

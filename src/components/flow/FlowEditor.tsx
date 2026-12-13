@@ -9,6 +9,7 @@ import { hasErrors, validateFlow } from "../../lib/flowValidate";
 import { findRequest } from "../../lib/tree";
 import { useCollectionStore } from "../../store/collectionStore";
 import { useFlowStore } from "../../store/flowStore";
+import { ExportFlowDialog } from "../ImportExportDialogs";
 import RequestPickerDialog from "./RequestPickerDialog";
 import FlowInspector, { StartInspector } from "./FlowInspector";
 import { nodeTypes, type BlockData, type RunState, type StartData } from "./FlowNodes";
@@ -103,6 +104,7 @@ function Canvas({ flowId }: { flowId: string }) {
   const abort = useRef<AbortController | null>(null);
   const [picking, setPicking] = useState(false);
   const [finalMenu, setFinalMenu] = useState(false);
+  const [exporting, setExporting] = useState(false);
   // Sizes the canvas measured. Nodes are rebuilt from the flow on every change, so they must carry these or they flash hidden.
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
 
@@ -243,6 +245,9 @@ function Canvas({ flowId }: { flowId: string }) {
             {warnings > 0 && <span className="text-warn">{warnings} warning{warnings > 1 ? "s" : ""}</span>}
             {issues.length === 0 && <span className="text-ok">Ready</span>}
           </button>
+          <button onClick={() => setExporting(true)} className={tb}>
+            Export
+          </button>
           {running ? (
             <button onClick={() => abort.current?.abort()} className="h-8 rounded-lg bg-danger/20 px-4 text-xs font-semibold text-danger">
               Stop
@@ -291,6 +296,7 @@ function Canvas({ flowId }: { flowId: string }) {
         {selected === START && <StartInspector flow={flow} onChange={(start) => edit((f) => ({ ...f, start }))} />}
         {block && <FlowInspector flow={flow} block={block} onChange={(b) => edit((f) => ({ ...f, blocks: f.blocks.map((x) => (x.id === b.id ? b : x)) }))} onDelete={() => deleteBlock(block.id)} />}
       </div>
+      {exporting && <ExportFlowDialog flowId={flow.id} onClose={() => setExporting(false)} />}
       {picking && (
         <RequestPickerDialog
           title="Add a request"
