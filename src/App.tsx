@@ -16,6 +16,8 @@ import { requestSave } from "./store/actions";
 import { useCollectionStore } from "./store/collectionStore";
 import { useEnvStore } from "./store/envStore";
 import { useFlowStore } from "./store/flowStore";
+import { useFlowUi } from "./store/flowUiStore";
+import FlowEditor from "./components/flow/FlowEditor";
 import { useHistoryStore } from "./store/historyStore";
 import { useScriptVars } from "./store/scriptVarStore";
 import { useSettingsStore } from "./store/settingsStore";
@@ -97,6 +99,9 @@ export default function App() {
     return () => off?.();
   }, []);
 
+  const view = useFlowUi((s) => s.view);
+  const openFlowId = useFlowUi((s) => s.openFlowId);
+
   if (managing) return <ManageEnvironments onDone={() => setManaging(false)} />;
 
   return (
@@ -128,9 +133,19 @@ export default function App() {
       <div className="flex min-h-0 flex-1">
         <Sidebar />
         <main className="flex min-w-0 flex-1 flex-col">
-          <TabStrip />
-          <RequestEditor key={activeId} />
-          <ResponseViewer />
+          {view === "flows" ? (
+            openFlowId ? (
+              <FlowEditor flowId={openFlowId} />
+            ) : (
+              <div className="flex flex-1 items-center justify-center text-muted">Pick a flow on the left, or create one with +.</div>
+            )
+          ) : (
+            <>
+              <TabStrip />
+              <RequestEditor key={activeId} />
+              <ResponseViewer />
+            </>
+          )}
         </main>
       </div>
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}

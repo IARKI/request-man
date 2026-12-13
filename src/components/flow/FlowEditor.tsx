@@ -1,0 +1,289 @@
+import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, type Connection, type Edge, type Node, type NodeChange } from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { canLinkRequest } from "../../lib/flowDeps";
+import { newDecisionBlock, newFinalBlock, newRequestBlock, removeBlock, uniqueKey } from "../../lib/flowModel";
+import { runFlowNow } from "../../lib/flowRuntime";
+import type { Flow, FlowBlock, FlowRunResult, TraceStep } from "../../lib/flowTypes";
+import { hasErrors, validateFlow } from "../../lib/flowValidate";
+import { findRequest } from "../../lib/tree";
+import { useCollectionStore } from "../../store/collectionStore";
+import { useFlowStore } from "../../store/flowStore";
+import { allRequests } from "../FlowsPanel";
+import FlowInspector from "./FlowInspector";
+import { nodeTypes, type BlockData, type RunState, type StartData } from "./FlowNodes";
+import FlowTrace from "./FlowTrace";
+
+const START = "__start";
+const edgeColor = (h: string) => (h === "error" ? "#f87171" : h === "else" ? "#9aa1ac" : h === "next" ? "#4ade80" : "#a78bfa");
+
+/** Connections of a flow as canvas edges. */
+function edgesOf(flow: Flow, taken: Set<string>): Edge[] {
+  const out: Edge[] = [];
+  const add = (source: string, handle: string, target: string | null) => {
+    if (!target) return;
+    const id = `${source}:${handle}`;
+    const on = taken.has(id);
+    out.push({ id, source, sourceHandle: handle, target, targetHandle: "in", animated: on, style: { stroke: on ? "#a78bfa" : edgeColor(handle), strokeWidth: on ? 3 : 1.6 }, markerEnd: { type: "arrowclosed" as never, color: on ? "#a78bfa" : edgeColor(handle) } });
+  };
+  add(START, "start", flow.start);
+  for (const b of flow.blocks) {
+    if (b.type === "request") {
+      add(b.id, "next", b.next);
+      add(b.id, "error", b.onError);
+    } else if (b.type === "decision") {
+      b.branches.forEach((br) => add(b.id, `b:${br.id}`, br.to));
+      add(b.id, "else", b.else);
+    }
+  }
+  return out;
+}
+
+/** Point a port at a block (or at nothing). */
+function connect(flow: Flow, source: string, handle: string, target: string | null): Flow {
+  if (source === START) return { ...flow, start: target };
+  return {
+    ...flow,
+    blocks: flow.blocks.map((b): FlowBlock => {
+      if (b.id !== source) return b;
+      if (b.type === "request") return handle === "error" ? { ...b, onError: target } : { ...b, next: target };
+      if (b.type === "decision") return handle === "else" ? { ...b, else: target } : { ...b, branches: b.branches.map((br) => (`b:${br.id}` === handle ? { ...br, to: target } : br)) };
+      return b;
+    }),
+  };
+}
+
+/** Which edges the last run walked, by "<block>:<port>". */
+function takenEdges(flow: Flow, trace: TraceStep[]): Set<string> {
+  const taken = new Set<string>();
+  if (trace.length && flow.start) taken.add(`${START}:start`);
+  trace.forEach((t, i) => {
+    const b = flow.blocks.find((x) => x.id === t.blockId);
+    const nextId = trace[i + 1]?.blockId;
+    if (!b || !nextId) return;
+    if (b.type === "request") taken.add(`${b.id}:${b.next === nextId ? "next" : "error"}`);
+    if (b.type === "decision" && t.type === "decision") taken.add(`${b.id}:${t.taken === "else" || !t.taken ? "else" : `b:${t.taken}`}`);
+  });
+  return taken;
+}
+
+function Canvas({ flowId }: { flowId: string }) {
+  const flow = useFlowStore((s) => s.flows.find((f) => f.id === flowId));
+  const update = useFlowStore((s) => s.update);
+  const collections = useCollectionStore((s) => s.collections);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [run, setRun] = useState<FlowRunResult | null>(null);
+  const [live, setLive] = useState<TraceStep[]>([]);
+  const [running, setRunning] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+  const [picker, setPicker] = useState(false);
+  // Sizes the canvas measured. Nodes are rebuilt from the flow on every change, so they must carry these or they flash hidden.
+  const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
+
+  const getRequest = useCallback((id: string) => findRequest(collections, id)?.request, [collections]);
+  const issues = useMemo(() => (flow ? validateFlow(flow, { getRequest }) : []), [flow, getRequest]);
+  const trace = running ? live : (run?.trace ?? []);
+
+  const edit = useCallback((fn: (f: Flow) => Flow) => {
+    const cur = useFlowStore.getState().flows.find((f) => f.id === flowId);
+    if (cur) update(fn(cur));
+  }, [flowId, update]);
+
+  const nodes = useMemo<Node[]>(() => {
+    if (!flow) return [];
+    const stateOf = new Map<string, RunState>();
+    for (const t of trace) stateOf.set(t.blockId, t.type === "request" ? (t.error ? "error" : "visited") : t.type === "final" ? (t.outcome === "success" ? "ok" : "fail") : "visited");
+    const bad = new Set(issues.filter((i) => i.level === "error" && i.blockId).map((i) => i.blockId));
+    const start: Node<StartData> = { id: START, type: "start", position: flow.startPos ?? { x: 0, y: 80 }, data: { pos: flow.startPos ?? { x: 0, y: 80 } }, selected: selected === START, deletable: false, measured: sizes[START] };
+    return [
+      start,
+      ...flow.blocks.map((b): Node<BlockData> => ({
+        id: b.id,
+        type: b.type,
+        position: b.pos,
+        selected: selected === b.id,
+        measured: sizes[b.id],
+        data: { block: b, state: stateOf.get(b.id), invalid: bad.has(b.id), linkedName: b.type === "request" && b.source.kind === "linked" ? getRequest(b.source.requestId)?.name : undefined },
+      })),
+    ];
+  }, [flow, trace, issues, selected, getRequest, sizes]);
+
+  const edges = useMemo(() => (flow ? edgesOf(flow, takenEdges(flow, trace)) : []), [flow, trace]);
+
+  const onNodesChange = useCallback(
+    (set: NodeChange[] | { toArray: () => NodeChange[] }) => {
+      const changes = Array.isArray(set) ? set : set.toArray();
+      const moves = changes.filter((c) => c.type === "position" && c.position);
+      if (moves.length)
+        edit((f) => {
+          let next = f;
+          for (const c of moves) {
+            if (c.type !== "position" || !c.position) continue;
+            const pos = c.position;
+            next = c.id === START ? { ...next, startPos: pos } : { ...next, blocks: next.blocks.map((b) => (b.id === c.id ? { ...b, pos } : b)) };
+          }
+          return next;
+        });
+      const dims = changes.flatMap((c) => (c.type === "dimensions" && c.dimensions ? [[c.id, c.dimensions] as const] : []));
+      if (dims.length) setSizes((m) => ({ ...m, ...Object.fromEntries(dims) }));
+      for (const c of changes) if (c.type === "select" && c.selected) setSelected(c.id);
+    },
+    [edit],
+  );
+
+  const onConnect = useCallback((c: Connection) => c.source && c.sourceHandle && c.target && edit((f) => connect(f, c.source!, c.sourceHandle!, c.target)), [edit]);
+
+  const addBlock = (make: (flow: Flow, pos: { x: number; y: number }) => FlowBlock) => {
+    const cur = useFlowStore.getState().flows.find((f) => f.id === flowId)!;
+    // Lay blocks out left to right so a new one never lands on top of another.
+    const pos = { x: cur.blocks.length ? Math.max(...cur.blocks.map((x) => x.pos.x)) + 300 : 220, y: 60 };
+    const b = make(cur, pos);
+    update({ ...cur, blocks: [...cur.blocks, b], start: cur.start ?? (b.type === "final" ? null : b.id) });
+    setSelected(b.id);
+  };
+
+  const deleteBlock = (id: string) => {
+    edit((f) => removeBlock(f, id));
+    setSelected(null);
+  };
+
+  const doRun = async () => {
+    if (!flow || running) return;
+    setPanel(true);
+    setRun(null);
+    setLive([]);
+    if (hasErrors(issues)) {
+      setRun({ outcome: "error", finalId: null, message: "", outputs: {}, trace: [], error: "Fix the errors under Problems first." });
+      return;
+    }
+    const c = new AbortController();
+    abort.current = c;
+    setRunning(true);
+    try {
+      setRun(await runFlowNow(flow, { signal: c.signal, onStep: (t) => setLive((l) => [...l, t]) }));
+    } finally {
+      setRunning(false);
+      abort.current = null;
+    }
+  };
+
+  if (!flow) return <div className="flex flex-1 items-center justify-center text-muted">This flow no longer exists.</div>;
+  const block = flow.blocks.find((b) => b.id === selected);
+  const errors = issues.filter((i) => i.level === "error").length;
+  const warnings = issues.length - errors;
+  const tb = "h-8 rounded-lg border border-line px-3 text-xs hover:bg-raised";
+  const savedRequests = allRequests(collections);
+  const graph = { flows: useFlowStore.getState().flows, preFlowOf: (id: string) => getRequest(id)?.preFlow?.flowId };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-raised bg-panel px-3 py-2">
+        <input aria-label="Flow name" value={flow.name} onChange={(e) => edit((f) => ({ ...f, name: e.target.value }))} className="h-8 w-56 rounded-lg border border-transparent bg-transparent px-2 text-sm font-semibold outline-none hover:border-line focus:border-accent" />
+        <span className="mx-1 h-5 w-px bg-raised" />
+        <button className={tb} onClick={() => addBlock((f, pos) => newRequestBlock(uniqueKey(f, "request"), pos))}>
+          + Request
+        </button>
+        <span className="relative">
+          <button className={tb} aria-expanded={picker} onClick={() => setPicker(!picker)}>
+            + Saved request ▾
+          </button>
+          {picker && (
+            <div role="menu" className="absolute top-9 left-0 z-20 max-h-72 w-72 overflow-y-auto rounded-lg border border-line bg-panel py-1 shadow-xl">
+              {savedRequests.length === 0 && <p className="px-3 py-2 text-muted">No saved requests yet.</p>}
+              {savedRequests.map(({ request, path }) => {
+                const ok = canLinkRequest(graph, flow.id, request.id);
+                return (
+                  <button
+                    key={request.id}
+                    role="menuitem"
+                    disabled={!ok.ok}
+                    title={ok.ok ? undefined : ok.reason}
+                    onClick={() => {
+                      setPicker(false);
+                      addBlock((f, pos) => ({ ...newRequestBlock(uniqueKey(f, request.name), pos), source: { kind: "linked", requestId: request.id, runOwnPreFlow: false } }));
+                    }}
+                    className="flex w-full flex-col px-3 py-1.5 text-left enabled:hover:bg-raised disabled:opacity-40"
+                  >
+                    <span>{request.name}</span>
+                    <span className="text-[11px] text-muted">{ok.ok ? path : ok.reason}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </span>
+        <button className={tb} onClick={() => addBlock((_, pos) => newDecisionBlock("Decision", pos))}>
+          + Decision
+        </button>
+        <button className={tb} onClick={() => addBlock((_, pos) => newFinalBlock("Success", "success", pos))}>
+          + Final
+        </button>
+        <span className="ml-auto flex items-center gap-2">
+          <button onClick={() => setPanel(true)} className="text-xs" aria-label="Show problems">
+            {errors > 0 && <span className="text-danger">{errors} error{errors > 1 ? "s" : ""}</span>}
+            {errors > 0 && warnings > 0 && " · "}
+            {warnings > 0 && <span className="text-warn">{warnings} warning{warnings > 1 ? "s" : ""}</span>}
+            {issues.length === 0 && <span className="text-ok">Ready</span>}
+          </button>
+          {running ? (
+            <button onClick={() => abort.current?.abort()} className="h-8 rounded-lg bg-danger/20 px-4 text-xs font-semibold text-danger">
+              Stop
+            </button>
+          ) : (
+            <button onClick={doRun} className="h-8 rounded-lg bg-accent px-4 text-xs font-semibold text-black">
+              ▶ Run
+            </button>
+          )}
+        </span>
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1" aria-label="Flow canvas">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            onConnect={onConnect}
+            onNodeClick={(_, n) => setSelected(n.id)}
+            onPaneClick={() => {
+              setSelected(null);
+              setPicker(false);
+            }}
+            onNodesDelete={(ns) => ns.forEach((n) => n.id !== START && deleteBlock(n.id))}
+            onEdgesDelete={(es) => es.forEach((e) => e.sourceHandle && edit((f) => connect(f, e.source, e.sourceHandle!, null)))}
+            isValidConnection={(c) => c.source !== c.target}
+            deleteKeyCode={["Delete", "Backspace"]}
+            fitView
+            fitViewOptions={{ maxZoom: 1, padding: 0.3 }}
+            minZoom={0.3}
+            proOptions={{ hideAttribution: true }}
+          >
+            <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="#3a3f49" />
+            <Controls showInteractive={false} />
+          </ReactFlow>
+          {flow.blocks.length === 0 && (
+            <div className="pointer-events-none absolute inset-x-0 top-1/3 flex justify-center">
+              <p className="max-w-sm rounded-xl border border-raised bg-panel/90 p-4 text-center text-muted">
+                Start with <b className="text-fg">+ Request</b>, then connect Start to it. Add a <b className="text-fg">Decision</b> to branch on the response, and end every path with a <b className="text-fg">Final</b>.
+              </p>
+            </div>
+          )}
+        </div>
+        {block && <FlowInspector flow={flow} block={block} onChange={(b) => edit((f) => ({ ...f, blocks: f.blocks.map((x) => (x.id === b.id ? b : x)) }))} onDelete={() => deleteBlock(block.id)} />}
+      </div>
+      {panel && <FlowTrace issues={issues} run={running ? { outcome: "error", finalId: null, message: "", outputs: {}, trace: live, error: null } : run} running={running} onSelect={setSelected} onClose={() => setPanel(false)} />}
+    </div>
+  );
+}
+
+export default function FlowEditor({ flowId }: { flowId: string }) {
+  return (
+    <ReactFlowProvider>
+      <div className="relative flex min-h-0 flex-1 flex-col" key={flowId}>
+        <Canvas flowId={flowId} />
+      </div>
+    </ReactFlowProvider>
+  );
+}
+

@@ -7,6 +7,8 @@ import { useActiveTab, useRequestStore } from "../store/requestStore";
 import ConfirmDialog from "./ConfirmDialog";
 import { CollectionVariablesDialog, ExportDialog, ImportDialog, type ExportFormat } from "./ImportExportDialogs";
 import HistoryPanel from "./HistoryPanel";
+import FlowsPanel from "./FlowsPanel";
+import { useFlowUi } from "../store/flowUiStore";
 import { filterFolders } from "../lib/search";
 import Icon from "./Icon";
 import RowMenu from "./RowMenu";
@@ -31,7 +33,8 @@ export default function Sidebar() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [view, setView] = useState<"collections" | "history">("collections");
+  const view = useFlowUi((s) => s.view);
+  const setView = useFlowUi((s) => s.setView);
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "" && view === "collections";
   const shown = searching ? filterFolders(collections, query) : collections;
@@ -67,7 +70,7 @@ export default function Sidebar() {
     <aside className="flex w-64 shrink-0 flex-col border-r border-raised bg-panel">
       <div className="flex h-12 shrink-0 items-center gap-2 px-2">
         <div role="tablist" aria-label="Sidebar" className="flex flex-1 rounded-lg bg-bg p-0.5">
-          {(["collections", "history"] as const).map((v) => (
+          {(["collections", "history", "flows"] as const).map((v) => (
             <button
               key={v}
               role="tab"
@@ -86,8 +89,8 @@ export default function Sidebar() {
       <div className="flex shrink-0 items-center gap-1.5 px-2 pb-2">
         <input
           type="search"
-          aria-label={view === "history" ? "Search history" : "Search collections"}
-          placeholder={view === "history" ? "Search history" : "Search"}
+          aria-label={view === "history" ? "Search history" : view === "flows" ? "Search flows" : "Search collections"}
+          placeholder={view === "history" ? "Search history" : view === "flows" ? "Search flows" : "Search"}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && setQuery("")}
@@ -106,6 +109,8 @@ export default function Sidebar() {
       </div>
       {view === "history" ? (
         <HistoryPanel query={query} />
+      ) : view === "flows" ? (
+        <FlowsPanel query={query} />
       ) : (
       <nav
         aria-label="Collections"

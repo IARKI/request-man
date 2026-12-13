@@ -10,3 +10,6 @@ const load = () => (module ??= newQuickJSWASMModuleFromVariant(newVariant(releas
 export async function execute(code: string, input: ScriptInput): Promise<ScriptResult> {
   return runScript(await load(), code, input);
 }
+
+/** The loaded sandbox, for callers that run several snippets in a row. */
+export const engine = load;

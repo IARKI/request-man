@@ -112,7 +112,7 @@ export async function evaluateCondition(c: Condition, ctx: EvalContext): Promise
   }
 }
 
-const OP_TEXT: Record<CondOp, string> = {
+export const OP_TEXT: Record<CondOp, string> = {
   exists: "exists",
   notExists: "does not exist",
   isEmpty: "is empty",

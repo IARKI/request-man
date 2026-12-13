@@ -47,3 +47,20 @@ select {
   padding-right: 28px;
 }
 select option { background: var(--color-panel); color: var(--color-fg); }
+
+/* Flow canvas */
+.react-flow {
+  --xy-background-color: var(--color-bg);
+  --xy-node-background-color: transparent;
+  --xy-node-border: none;
+  --xy-edge-stroke: #7d8493;
+  --xy-edge-stroke-selected: var(--color-accent);
+  --xy-connectionline-stroke: var(--color-accent);
+  --xy-controls-button-background-color: var(--color-panel);
+  --xy-controls-button-color: var(--color-fg);
+  --xy-controls-button-border-color: var(--color-raised);
+  --xy-minimap-background-color: var(--color-panel);
+  --xy-attribution-background-color: transparent;
+}
+.react-flow__node { padding: 0; border: none; background: transparent; box-shadow: none; }
+.react-flow__attribution { display: none; }
