@@ -31,7 +31,7 @@ Download an installer from the [Releases](https://github.com/IARKI/request-man/r
 | Windows | `.msi` or `-setup.exe` |
 | macOS | `.dmg` (Intel and Apple Silicon) |
 
-Windows builds are signed through the SignPath Foundation (see [Code signing policy](#code-signing-policy)). macOS builds are not signed yet, so Gatekeeper warns on first launch: right-click the app and choose Open.
+The installers are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn on first launch. On Windows choose "More info" then "Run anyway". On macOS right-click the app and choose Open.
 
 ### Uninstall
 
@@ -132,17 +132,6 @@ Push a tag such as `v0.1.1` (after bumping the version in `tauri.conf.json`, `pa
 ## Privacy
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. RequestMan has no telemetry, accounts or update checks. The only network traffic is the requests you send yourself.
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
-
-- **Scope:** only the Windows installers built from this repository by the GitHub Actions workflow in `.github/workflows/release.yml`. Nothing built elsewhere is signed, and no third-party binaries are signed under this project.
-- **Roles:**
-  - Authors and reviewers: the [committers](https://github.com/IARKI/request-man/graphs/contributors). Every change from a non-committer goes through a pull request that a committer reviews before it is merged (enforced by the `main` ruleset).
-  - Approvers: [IARKI](https://github.com/IARKI), who approves every signing request manually.
-- **Security:** all team members use multi-factor authentication on GitHub and SignPath.
-- **Privacy:** see [Privacy](#privacy).
 
 ## License
 
