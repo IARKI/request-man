@@ -14,6 +14,13 @@ import { useScriptVars } from "./scriptVarStore";
 import { execute } from "../lib/scriptEngine";
 import { applyEnvChanges, applyRequestChanges, builtToScriptRequest, draftToScriptRequest, hasScript, responseToScript, scriptInput, writableEnv } from "../lib/scriptApply";
 import type { ScriptResult } from "../lib/scriptRuntime";
+import { ranThisSession, shouldRunPreFlow } from "../lib/preFlow";
+import { runPreFlow } from "../lib/flowRunner";
+import { realDeps } from "../lib/flowRuntime";
+import { useFlowStore } from "./flowStore";
+
+/** Flow runs in progress, by tab, so Cancel can stop them. */
+const flowAborts = new Map<string, AbortController>();
 
 export const newRequest = (): RequestItem => ({
   id: crypto.randomUUID(),
@@ -177,6 +184,29 @@ export const useRequestStore = create<State>((set, get) => ({
     let draft = tab.draft;
     let postError: string | null = null;
     try {
+      const pf = draft.preFlow;
+      if (pf && shouldRunPreFlow(pf, id, vars().find((v) => v.key === pf.variable?.trim())?.value)) {
+        const name = useFlowStore.getState().flows.find((f) => f.id === pf.flowId)?.name ?? "the flow";
+        const abort = new AbortController();
+        flowAborts.set(id, abort);
+        let failure: string | null;
+        try {
+          failure = await runPreFlow(draft, realDeps(), { envIds: useEnvStore.getState().selected, signal: abort.signal });
+        } finally {
+          flowAborts.delete(id);
+        }
+        if (failure === null) {
+          ranThisSession.add(id);
+          logs.push(`[flow] “${name}” finished`);
+        } else if (pf.onFailure === "stop") {
+          const message = `The flow that runs first failed, so the request was not sent. ${failure}`;
+          patchTab((t) => ({ ...t, response: null, error: message, script: { logs, error: message } }));
+          return;
+        } else {
+          logs.push(`[flow] ${failure} Sending the request anyway.`);
+        }
+      }
+
       if (hasScript(draft.preScript)) {
         const out = await runScript("pre", draft.preScript, draftToScriptRequest(draft));
         if (out.error) {
@@ -246,7 +276,10 @@ export const useRequestStore = create<State>((set, get) => ({
     }
   },
 
-  cancel: () => cancelRequest(get().activeId),
+  cancel: () => {
+    flowAborts.get(get().activeId)?.abort();
+    return cancelRequest(get().activeId);
+  },
 
   async loadSession() {
     try {

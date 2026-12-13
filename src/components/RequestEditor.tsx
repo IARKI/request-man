@@ -15,11 +15,12 @@ import HeadersEditor from "./HeadersEditor";
 import CodeDialog from "./CodeDialog";
 import AuthEditor from "./AuthEditor";
 import ScriptsEditor from "./ScriptsEditor";
+import RequestFlowTab from "./RequestFlowTab";
 import BodyEditor from "./BodyEditor";
 import KeyValueEditor from "./KeyValueEditor";
 import VariableChips from "./VariableChips";
 
-type Tab = "params" | "headers" | "body" | "auth" | "scripts";
+type Tab = "params" | "headers" | "body" | "auth" | "scripts" | "flow";
 
 export default function RequestEditor() {
   const active = useActiveTab();
@@ -56,6 +57,7 @@ export default function RequestEditor() {
     { id: "headers", label: "Headers", badge: count(draft.headers) ? String(count(draft.headers)) : "" },
     { id: "body", label: "Body", badge: draft.body.type !== "none" ? "•" : "" },
     { id: "auth", label: "Auth", badge: draft.auth.type !== "none" ? "•" : "" },
+    { id: "flow", label: "Flow", badge: draft.preFlow ? "•" : "" },
     { id: "scripts", label: "Scripts", badge: draft.preScript?.trim() || draft.postScript?.trim() ? "•" : "" },
   ];
 
@@ -131,6 +133,7 @@ export default function RequestEditor() {
         {tab === "body" && <BodyEditor />}
         {tab === "auth" && <AuthEditor />}
         {tab === "scripts" && <ScriptsEditor />}
+        {tab === "flow" && <RequestFlowTab />}
       </div>
       {codeOpen && (
         <CodeDialog
