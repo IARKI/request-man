@@ -9,7 +9,7 @@ import { hasErrors, validateFlow } from "../../lib/flowValidate";
 import { findRequest } from "../../lib/tree";
 import { useCollectionStore } from "../../store/collectionStore";
 import { useFlowStore } from "../../store/flowStore";
-import { allRequests } from "../FlowsPanel";
+import RequestPickerDialog from "./RequestPickerDialog";
 import FlowInspector, { StartInspector } from "./FlowInspector";
 import { nodeTypes, type BlockData, type RunState, type StartData } from "./FlowNodes";
 import FlowTrace from "./FlowTrace";
@@ -101,7 +101,7 @@ function Canvas({ flowId }: { flowId: string }) {
   const [running, setRunning] = useState(false);
   const [panel, setPanel] = useState(false);
   const abort = useRef<AbortController | null>(null);
-  const [picker, setPicker] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [finalMenu, setFinalMenu] = useState(false);
   // Sizes the canvas measured. Nodes are rebuilt from the flow on every change, so they must carry these or they flash hidden.
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
@@ -200,7 +200,6 @@ function Canvas({ flowId }: { flowId: string }) {
   const errors = issues.filter((i) => i.level === "error").length;
   const warnings = issues.length - errors;
   const tb = "h-8 rounded-lg border border-line px-3 text-xs hover:bg-raised";
-  const savedRequests = allRequests(collections);
   const graph = { flows: useFlowStore.getState().flows, preFlowOf: (id: string) => getRequest(id)?.preFlow?.flowId };
 
   return (
@@ -208,38 +207,9 @@ function Canvas({ flowId }: { flowId: string }) {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-raised bg-panel px-3 py-2">
         <input aria-label="Flow name" value={flow.name} onChange={(e) => edit((f) => ({ ...f, name: e.target.value }))} className="h-8 w-56 rounded-lg border border-transparent bg-transparent px-2 text-sm font-semibold outline-none hover:border-line focus:border-accent" />
         <span className="mx-1 h-5 w-px bg-raised" />
-        <button className={tb} onClick={() => addBlock((f, pos) => newRequestBlock(uniqueKey(f, "request"), pos))}>
+        <button className={tb} onClick={() => setPicking(true)}>
           + Request
         </button>
-        <span className="relative">
-          <button className={tb} aria-expanded={picker} onClick={() => setPicker(!picker)}>
-            + Saved request ▾
-          </button>
-          {picker && (
-            <div role="menu" className="absolute top-9 left-0 z-20 max-h-72 w-72 overflow-y-auto rounded-lg border border-line bg-panel py-1 shadow-xl">
-              {savedRequests.length === 0 && <p className="px-3 py-2 text-muted">No saved requests yet.</p>}
-              {savedRequests.map(({ request, path }) => {
-                const ok = canLinkRequest(graph, flow.id, request.id);
-                return (
-                  <button
-                    key={request.id}
-                    role="menuitem"
-                    disabled={!ok.ok}
-                    title={ok.ok ? undefined : ok.reason}
-                    onClick={() => {
-                      setPicker(false);
-                      addBlock((f, pos) => ({ ...newRequestBlock(uniqueKey(f, request.name), pos), source: { kind: "linked", requestId: request.id, runOwnPreFlow: false } }));
-                    }}
-                    className="flex w-full flex-col px-3 py-1.5 text-left enabled:hover:bg-raised disabled:opacity-40"
-                  >
-                    <span>{request.name}</span>
-                    <span className="text-[11px] text-muted">{ok.ok ? path : ok.reason}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </span>
         <button className={tb} onClick={() => addBlock((_, pos) => newDecisionBlock("Decision", pos))}>
           + Decision
         </button>
@@ -295,7 +265,6 @@ function Canvas({ flowId }: { flowId: string }) {
             onNodeClick={(_, n) => setSelected(n.id)}
             onPaneClick={() => {
               setSelected(null);
-              setPicker(false);
               setFinalMenu(false);
             }}
             onNodesDelete={(ns) => ns.forEach((n) => n.id !== START && deleteBlock(n.id))}
@@ -314,7 +283,7 @@ function Canvas({ flowId }: { flowId: string }) {
           {flow.blocks.length === 0 && (
             <div className="pointer-events-none absolute inset-x-0 top-1/3 flex justify-center">
               <p className="max-w-sm rounded-xl border border-raised bg-panel/90 p-4 text-center text-muted">
-                Click <b className="text-fg">+ Request</b>: it joins Start automatically. Each new block attaches to the one you selected, or drag from a pulsing dot to connect by hand. Add a <b className="text-fg">Decision</b> to branch on the response, and end every path with a <b className="text-fg">Final</b>.
+                Click <b className="text-fg">+ Request</b> and pick a saved request: it joins Start automatically. Each new block attaches to the one you selected, or drag from a pulsing dot to connect by hand. Add a <b className="text-fg">Decision</b> to branch on the response, and end every path with a <b className="text-fg">Final</b>.
               </p>
             </div>
           )}
@@ -322,6 +291,20 @@ function Canvas({ flowId }: { flowId: string }) {
         {selected === START && <StartInspector flow={flow} onChange={(start) => edit((f) => ({ ...f, start }))} />}
         {block && <FlowInspector flow={flow} block={block} onChange={(b) => edit((f) => ({ ...f, blocks: f.blocks.map((x) => (x.id === b.id ? b : x)) }))} onDelete={() => deleteBlock(block.id)} />}
       </div>
+      {picking && (
+        <RequestPickerDialog
+          title="Add a request"
+          blocked={(r) => {
+            const ok = canLinkRequest(graph, flow.id, r.id);
+            return ok.ok ? null : ok.reason;
+          }}
+          onPick={(r) => {
+            setPicking(false);
+            addBlock((f, pos) => ({ ...newRequestBlock(uniqueKey(f, r.name), pos), source: { kind: "linked", requestId: r.id, runOwnPreFlow: false } }));
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
       {panel && <FlowTrace issues={issues} run={running ? { outcome: "error", finalId: null, message: "", outputs: {}, trace: live, error: null } : run} running={running} onSelect={setSelected} onClose={() => setPanel(false)} />}
     </div>
   );

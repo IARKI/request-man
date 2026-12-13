@@ -2,14 +2,12 @@ import { NO_VALUE_OPS, type Branch, type CondOp, type Condition, type CondSource
 import { OP_TEXT } from "../../lib/flowConditions";
 import { canLinkRequest } from "../../lib/flowDeps";
 import { newBranch, newCondition } from "../../lib/flowModel";
-import type { Body, BodyType, Method, RequestItem } from "../../lib/types";
 import { useCollectionStore } from "../../store/collectionStore";
 import { useEnvStore } from "../../store/envStore";
 import { useFlowStore } from "../../store/flowStore";
 import { allRequests } from "../FlowsPanel";
-import KeyValueEditor from "../KeyValueEditor";
-import MethodSelect from "../MethodSelect";
 import VarInput from "../VarInput";
+import RequestPickerDialog from "./RequestPickerDialog";
 import Dialog from "../Dialog";
 import Icon from "../Icon";
 import { useState } from "react";
@@ -67,8 +65,7 @@ function RequestInspector({ flow, block, onChange }: { flow: Flow; block: Reques
   const saved = allRequests(collections);
   const linked = block.source.kind === "linked" ? block.source : null;
   const linkedReq = linked ? saved.find((r) => r.request.id === linked.requestId)?.request : undefined;
-  const inline = block.source.kind === "inline" ? block.source.request : null;
-  const setInline = (p: Partial<RequestItem>) => inline && onChange({ ...block, source: { kind: "inline", request: { ...inline, ...p } } });
+  const [picking, setPicking] = useState(false);
   const graph = { flows: flows.map((f) => (f.id === flow.id ? flow : f)), preFlowOf: (id: string) => saved.find((r) => r.request.id === id)?.request.preFlow?.flowId };
   const envIds = block.env.mode === "choose" ? block.env.envIds : [];
 
@@ -78,86 +75,47 @@ function RequestInspector({ flow, block, onChange }: { flow: Flow; block: Reques
         <Field title="Name" hint={`Later blocks read it as {{steps.${block.key}.status}} or {{steps.${block.key}.body.field}}.`}>
           <input aria-label="Step name" value={block.key} onChange={(e) => onChange({ ...block, key: e.target.value })} className={mono} />
         </Field>
-        <Field title="Request">
-          <div role="radiogroup" aria-label="Request source" className="flex rounded-lg bg-bg p-0.5">
-            {(["inline", "linked"] as const).map((k) => (
-              <button
-                key={k}
-                role="radio"
-                aria-checked={block.source.kind === k}
-                onClick={() => {
-                  if (block.source.kind === k) return;
-                  if (k === "linked") onChange({ ...block, source: { kind: "linked", requestId: "", runOwnPreFlow: false } });
-                  else onChange({ ...block, source: { kind: "inline", request: { id: crypto.randomUUID(), name: block.key, method: "GET", url: "", params: [], headers: [], body: { type: "none", content: "", fields: [] }, auth: { type: "none" } } } });
-                }}
-                className={`flex-1 rounded-md py-1 text-xs ${block.source.kind === k ? "bg-raised text-fg" : "text-muted"}`}
-              >
-                {k === "inline" ? "Build here" : "Saved request"}
-              </button>
-            ))}
-          </div>
-        </Field>
       </Section>
 
-      {inline && (
-        <Section title="Request">
-          <div className="flex gap-2">
-            <MethodSelect value={inline.method} onChange={(m: Method) => setInline({ method: m })} />
-            <VarInput aria-label="URL" placeholder="https://api.example.com/login" value={inline.url} onChange={(url) => setInline({ url })} className={`${mono} min-w-0 flex-1`} />
+      <Section title="Request">
+        {linkedReq ? (
+          <div className="rounded-lg border border-raised bg-bg/50 p-2.5">
+            <div className="font-medium">{linkedReq.name}</div>
+            <div className="mt-0.5 truncate font-mono text-[11px] text-muted">
+              {linkedReq.method} {linkedReq.url || "(no URL)"}
+            </div>
           </div>
-          <div>
-            <span className={label}>Headers</span>
-            <KeyValueEditor rows={inline.headers} onChange={(headers) => setInline({ headers })} keyPlaceholder="Header" />
-          </div>
-          <Field title="Body">
-            <select aria-label="Body type" value={inline.body.type} onChange={(e) => setInline({ body: { ...inline.body, type: e.target.value as BodyType } as Body })} className={input}>
-              {(["none", "json", "text", "xml"] as const).map((t) => (
-                <option key={t} value={t}>
-                  {t === "none" ? "No body" : t.toUpperCase()}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {["json", "text", "xml"].includes(inline.body.type) && (
-            <textarea aria-label="Body" spellCheck={false} rows={7} value={inline.body.content} onChange={(e) => setInline({ body: { ...inline.body, content: e.target.value } })} className="w-full rounded-md border border-line bg-bg p-2 font-mono text-xs outline-none focus:border-accent" placeholder={'{ "user": "{{user}}" }'} />
-          )}
-          <p className="text-[11px] text-muted">Authorization, scripts and form bodies: build them as a saved request and link it instead.</p>
-        </Section>
-      )}
-
-      {linked && (
-        <Section title="Saved request">
-          <Field title="Use">
-            <select aria-label="Saved request" value={linked.requestId} onChange={(e) => onChange({ ...block, source: { ...linked, requestId: e.target.value } })} className={input}>
-              <option value="">Choose a request…</option>
-              {saved.map(({ request, path }) => {
-                const ok = canLinkRequest(graph, flow.id, request.id);
-                return (
-                  <option key={request.id} value={request.id} disabled={!ok.ok && request.id !== linked.requestId}>
-                    {path} / {request.name}
-                    {!ok.ok ? " (uses this flow)" : ""}
-                  </option>
-                );
-              })}
-            </select>
-          </Field>
-          {linked.requestId && !linkedReq && <p className="text-danger">This request was deleted. Choose another.</p>}
-          {linkedReq && (
-            <>
-              <p className="font-mono text-[11px] text-muted">
-                {linkedReq.method} {linkedReq.url || "(no URL)"}
-              </p>
-              <label className={`flex items-start gap-2 ${linkedReq.preFlow ? "" : "opacity-50"}`}>
-                <input type="checkbox" disabled={!linkedReq.preFlow} checked={linked.runOwnPreFlow && !!linkedReq.preFlow} onChange={(e) => onChange({ ...block, source: { ...linked, runOwnPreFlow: e.target.checked } })} className="mt-0.5 accent-[#a78bfa]" />
-                <span>
-                  Run this request’s own flow first
-                  <span className="block text-[11px] text-muted">{linkedReq.preFlow ? `It runs “${flows.find((f) => f.id === linkedReq.preFlow?.flowId)?.name ?? "a deleted flow"}” before it is sent. Off by default.` : "This request has no flow of its own."}</span>
-                </span>
-              </label>
-            </>
-          )}
-        </Section>
-      )}
+        ) : (
+          <p className="text-danger">{linked && linked.requestId ? "This request was deleted. Choose another." : "This block holds a request built inside the flow, which is no longer supported. Choose a saved request instead."}</p>
+        )}
+        <button onClick={() => setPicking(true)} className="h-8 self-start rounded-lg border border-line px-3 text-xs hover:bg-raised">
+          {linkedReq ? "Change request" : "Choose request"}
+        </button>
+        {linkedReq && (
+          <label className={`flex items-start gap-2 ${linkedReq.preFlow ? "" : "opacity-50"}`}>
+            <input type="checkbox" disabled={!linkedReq.preFlow} checked={!!linked?.runOwnPreFlow && !!linkedReq.preFlow} onChange={(e) => linked && onChange({ ...block, source: { ...linked, runOwnPreFlow: e.target.checked } })} className="mt-0.5 accent-[#a78bfa]" />
+            <span>
+              Run this request’s own flow first
+              <span className="block text-[11px] text-muted">{linkedReq.preFlow ? `It runs “${flows.find((f) => f.id === linkedReq.preFlow?.flowId)?.name ?? "a deleted flow"}” before it is sent. Off by default.` : "This request has no flow of its own."}</span>
+            </span>
+          </label>
+        )}
+        {picking && (
+          <RequestPickerDialog
+            title="Change request"
+            currentId={linked?.requestId}
+            blocked={(r) => {
+              const ok = canLinkRequest(graph, flow.id, r.id);
+              return ok.ok ? null : ok.reason;
+            }}
+            onPick={(r) => {
+              setPicking(false);
+              onChange({ ...block, source: { kind: "linked", requestId: r.id, runOwnPreFlow: false } });
+            }}
+            onClose={() => setPicking(false)}
+          />
+        )}
+      </Section>
 
       <Section title="Environments">
         <div role="radiogroup" aria-label="Environments" className="flex rounded-lg bg-bg p-0.5">
