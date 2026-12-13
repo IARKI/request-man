@@ -64,3 +64,14 @@ select option { background: var(--color-panel); color: var(--color-fg); }
 }
 .react-flow__node { padding: 0; border: none; background: transparent; box-shadow: none; }
 .react-flow__attribution { display: none; }
+
+/* Ports: a bigger target, and an open port pulses to invite a drag. */
+.react-flow__handle { cursor: crosshair; }
+.react-flow__handle:hover { box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 40%, transparent); }
+.react-flow__handle.rm-open { animation: rm-pulse 1.8s ease-out infinite; }
+@keyframes rm-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 9px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .react-flow__handle.rm-open { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 35%, transparent); } }
+.react-flow__handle.connectingto, .react-flow__handle.valid { box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-accent) 45%, transparent); }

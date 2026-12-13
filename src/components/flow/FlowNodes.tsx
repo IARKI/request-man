@@ -12,9 +12,11 @@ export interface BlockData extends Record<string, unknown> {
 }
 export interface StartData extends Record<string, unknown> {
   pos: Pos;
+  connected: boolean;
 }
 
-const dot = (color: string): React.CSSProperties => ({ width: 12, height: 12, background: color, border: "2px solid var(--color-panel)" });
+/** Connected ports are solid; a port with nothing attached is hollow and pulses, so it is clear where to drag from. */
+const dot = (color: string, connected = true): React.CSSProperties => ({ width: 16, height: 16, background: connected ? color : "var(--color-panel)", border: `2px solid ${connected ? "var(--color-panel)" : color}`, color });
 const STATE_RING: Record<RunState, string> = { ok: "ring-2 ring-ok", fail: "ring-2 ring-danger", error: "ring-2 ring-danger", visited: "ring-2 ring-accent" };
 
 function Shell({ selected, state, invalid, accent, children, width = "w-60" }: { selected?: boolean; state?: RunState; invalid?: boolean; accent: string; children: React.ReactNode; width?: string }) {
@@ -31,14 +33,14 @@ const Tag = ({ children, color }: { children: React.ReactNode; color: string }) 
   </span>
 );
 
-function Port({ label, id, color, hint }: { label: string; id: string; color: string; hint?: string }) {
+function Port({ label, id, color, hint, connected }: { label: string; id: string; color: string; hint?: string; connected: boolean }) {
   return (
     <div className="relative flex min-h-6 items-center justify-end gap-2 px-3 py-0.5">
       <span className="min-w-0 flex-1 truncate text-muted">{hint}</span>
       <span className="shrink-0 font-medium" style={{ color }}>
         {label}
       </span>
-      <Handle type="source" position={Position.Right} id={id} style={dot(color)} />
+      <Handle type="source" position={Position.Right} id={id} className={connected ? "" : "rm-open"} title={connected ? "Drag to connect somewhere else" : `Drag from here to another block to connect “${label}”`} style={dot(color, connected)} />
     </div>
   );
 }
@@ -58,8 +60,8 @@ export function RequestNode({ data, selected }: NodeProps) {
         {inline ? `${inline.method} ${inline.url || "(no URL yet)"}` : linkedName ? `↗ ${linkedName}` : "↗ (deleted request)"}
       </div>
       <div className="border-t border-raised py-1">
-        <Port label="Done" id="next" color="#4ade80" hint="got a response" />
-        <Port label="Failed" id="error" color="#f87171" hint="no response" />
+        <Port label="Done" id="next" color="#4ade80" hint="got a response" connected={!!block.next} />
+        <Port label="Failed" id="error" color="#f87171" hint="no response" connected={!!block.onError} />
       </div>
     </Shell>
   );
@@ -77,9 +79,9 @@ export function DecisionNode({ data, selected }: NodeProps) {
       </div>
       <div className="border-t border-raised py-1">
         {block.branches.map((br) => (
-          <Port key={br.id} id={`b:${br.id}`} label={br.name} color="#a78bfa" hint={br.conditions[0] ? describeCondition(br.conditions[0]) + (br.conditions.length > 1 ? ` +${br.conditions.length - 1}` : "") : "no conditions"} />
+          <Port key={br.id} connected={!!br.to} id={`b:${br.id}`} label={br.name} color="#a78bfa" hint={br.conditions[0] ? describeCondition(br.conditions[0]) + (br.conditions.length > 1 ? ` +${br.conditions.length - 1}` : "") : "no conditions"} />
         ))}
-        <Port label="Else" id="else" color="#9aa1ac" hint="nothing matched" />
+        <Port label="Else" id="else" color="#9aa1ac" hint="nothing matched" connected={!!block.else} />
       </div>
     </Shell>
   );
@@ -102,11 +104,12 @@ export function FinalNode({ data, selected }: NodeProps) {
   );
 }
 
-export function StartNode({ selected }: NodeProps) {
+export function StartNode({ selected, data }: NodeProps) {
+  const connected = !!(data as StartData).connected;
   return (
     <div className={`relative flex h-8 items-center rounded-full border bg-accent/15 px-4 pr-6 text-xs font-semibold text-accent ${selected ? "border-accent" : "border-accent/50"}`}>
       Start
-      <Handle type="source" position={Position.Right} id="start" style={dot("#a78bfa")} />
+      <Handle type="source" position={Position.Right} id="start" className={connected ? "" : "rm-open"} title="Drag from here to the first block" style={dot("#a78bfa", connected)} />
     </div>
   );
 }

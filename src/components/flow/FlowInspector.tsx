@@ -41,10 +41,11 @@ export default function FlowInspector({ flow, block, onChange, onDelete }: { flo
     <aside aria-label="Block settings" className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-raised bg-panel">
       <div className="flex items-center justify-between px-4 py-3">
         <h2 className="font-semibold capitalize">{block.type === "final" ? "Final block" : `${block.type} block`}</h2>
-        <button onClick={onDelete} className={`${small} text-danger hover:text-danger`}>
+        <button onClick={onDelete} className="h-7 rounded-md border border-danger/50 bg-danger/15 px-2.5 text-xs font-medium text-danger hover:bg-danger/25">
           Delete block
         </button>
       </div>
+      <Connections flow={flow} block={block} onChange={onChange} />
       {block.type === "request" && <RequestInspector flow={flow} block={block} onChange={onChange} />}
       {block.type === "decision" && <DecisionInspector flow={flow} block={block} onChange={onChange} />}
       {block.type === "final" && <FinalInspector block={block} onChange={onChange} />}
@@ -370,5 +371,62 @@ function FinalInspector({ block, onChange }: { block: FinalBlock; onChange: (b: 
         )}
       </Section>
     </>
+  );
+}
+
+/* ------------------------------- connections ------------------------------- */
+
+/** Every outgoing port of a block as a "go to" picker: the same thing as dragging a line, reachable without a mouse. */
+export function Connections({ flow, block, onChange }: { flow: Flow; block: FlowBlock; onChange: (b: FlowBlock) => void }) {
+  if (block.type === "final") return null;
+  const others = flow.blocks.filter((b) => b.id !== block.id);
+  const nameOf = (b: FlowBlock) => (b.type === "request" ? b.key : b.name);
+  const ports: { label: string; value: string | null; set: (to: string | null) => FlowBlock }[] =
+    block.type === "request"
+      ? [
+          { label: "When it gets a response → go to", value: block.next, set: (to) => ({ ...block, next: to }) },
+          { label: "If the request fails → go to", value: block.onError, set: (to) => ({ ...block, onError: to }) },
+        ]
+      : [
+          ...block.branches.map((br) => ({ label: `${br.name} → go to`, value: br.to, set: (to: string | null) => ({ ...block, branches: block.branches.map((x) => (x.id === br.id ? { ...x, to } : x)) }) })),
+          { label: "Else → go to", value: block.else, set: (to) => ({ ...block, else: to }) },
+        ];
+  return (
+    <Section title="Connections">
+      <p className="text-[11px] text-muted">Drag from a dot on the block’s right edge to another block, or pick the next block here.</p>
+      {ports.map((p) => (
+        <Field key={p.label} title={p.label}>
+          <select aria-label={p.label} value={p.value ?? ""} onChange={(e) => onChange(p.set(e.target.value || null))} className={`${input} ${p.value ? "" : "border-warn/60"}`}>
+            <option value="">Not connected</option>
+            {others.map((b) => (
+              <option key={b.id} value={b.id}>
+                {nameOf(b)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ))}
+    </Section>
+  );
+}
+
+export function StartInspector({ flow, onChange }: { flow: Flow; onChange: (start: string | null) => void }) {
+  return (
+    <aside aria-label="Start settings" className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-raised bg-panel">
+      <div className="px-4 py-3 font-semibold">Start</div>
+      <Section title="Connections">
+        <p className="text-[11px] text-muted">Where the flow begins. Drag from the dot on Start to a block, or pick it here.</p>
+        <Field title="First block">
+          <select aria-label="First block" value={flow.start ?? ""} onChange={(e) => onChange(e.target.value || null)} className={`${input} ${flow.start ? "" : "border-warn/60"}`}>
+            <option value="">Not connected</option>
+            {flow.blocks.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.type === "request" ? b.key : b.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </Section>
+    </aside>
   );
 }

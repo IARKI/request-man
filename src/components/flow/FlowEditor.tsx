@@ -1,4 +1,4 @@
-import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, type Connection, type Edge, type Node, type NodeChange } from "@xyflow/react";
+import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, useReactFlow, type Connection, type Edge, type Node, type NodeChange } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { canLinkRequest } from "../../lib/flowDeps";
@@ -10,7 +10,7 @@ import { findRequest } from "../../lib/tree";
 import { useCollectionStore } from "../../store/collectionStore";
 import { useFlowStore } from "../../store/flowStore";
 import { allRequests } from "../FlowsPanel";
-import FlowInspector from "./FlowInspector";
+import FlowInspector, { StartInspector } from "./FlowInspector";
 import { nodeTypes, type BlockData, type RunState, type StartData } from "./FlowNodes";
 import FlowTrace from "./FlowTrace";
 
@@ -67,9 +67,25 @@ function takenEdges(flow: Flow, trace: TraceStep[]): Set<string> {
   return taken;
 }
 
+/** A new block joins the first open port of the selected block (or Start), so building a flow is just "add, add, add". */
+function autoConnect(flow: Flow, from: string | null, to: string): Flow {
+  if (!from) return flow;
+  if (from === START) return flow.start && flow.start !== to ? flow : { ...flow, start: to };
+  const b = flow.blocks.find((x) => x.id === from);
+  if (!b || b.id === to) return flow;
+  if (b.type === "request") return b.next ? flow : connect(flow, b.id, "next", to);
+  if (b.type === "decision") {
+    const open = b.branches.find((br) => !br.to);
+    if (open) return connect(flow, b.id, `b:${open.id}`, to);
+    return b.else ? flow : connect(flow, b.id, "else", to);
+  }
+  return flow;
+}
+
 function Canvas({ flowId }: { flowId: string }) {
   const flow = useFlowStore((s) => s.flows.find((f) => f.id === flowId));
   const update = useFlowStore((s) => s.update);
+  const rf = useReactFlow();
   const collections = useCollectionStore((s) => s.collections);
   const [selected, setSelected] = useState<string | null>(null);
   const [run, setRun] = useState<FlowRunResult | null>(null);
@@ -95,7 +111,7 @@ function Canvas({ flowId }: { flowId: string }) {
     const stateOf = new Map<string, RunState>();
     for (const t of trace) stateOf.set(t.blockId, t.type === "request" ? (t.error ? "error" : "visited") : t.type === "final" ? (t.outcome === "success" ? "ok" : "fail") : "visited");
     const bad = new Set(issues.filter((i) => i.level === "error" && i.blockId).map((i) => i.blockId));
-    const start: Node<StartData> = { id: START, type: "start", position: flow.startPos ?? { x: 0, y: 80 }, data: { pos: flow.startPos ?? { x: 0, y: 80 } }, selected: selected === START, deletable: false, measured: sizes[START] };
+    const start: Node<StartData> = { id: START, type: "start", position: flow.startPos ?? { x: 0, y: 80 }, data: { pos: flow.startPos ?? { x: 0, y: 80 }, connected: !!flow.start }, selected: selected === START, deletable: false, measured: sizes[START] };
     return [
       start,
       ...flow.blocks.map((b): Node<BlockData> => ({
@@ -139,8 +155,10 @@ function Canvas({ flowId }: { flowId: string }) {
     // Lay blocks out left to right so a new one never lands on top of another.
     const pos = { x: cur.blocks.length ? Math.max(...cur.blocks.map((x) => x.pos.x)) + 300 : 220, y: 60 };
     const b = make(cur, pos);
-    update({ ...cur, blocks: [...cur.blocks, b], start: cur.start ?? (b.type === "final" ? null : b.id) });
+    update(autoConnect({ ...cur, blocks: [...cur.blocks, b], start: cur.start ?? (b.type === "final" ? null : b.id) }, selected, b.id));
     setSelected(b.id);
+    // Bring the whole flow, including the new block, into view.
+    setTimeout(() => void rf.fitView({ padding: 0.3, maxZoom: 1, duration: 250 }), 60);
   };
 
   const deleteBlock = (id: string) => {
@@ -255,6 +273,7 @@ function Canvas({ flowId }: { flowId: string }) {
             isValidConnection={(c) => c.source !== c.target}
             deleteKeyCode={["Delete", "Backspace"]}
             fitView
+            connectionRadius={48}
             fitViewOptions={{ maxZoom: 1, padding: 0.3 }}
             minZoom={0.3}
             proOptions={{ hideAttribution: true }}
@@ -265,11 +284,12 @@ function Canvas({ flowId }: { flowId: string }) {
           {flow.blocks.length === 0 && (
             <div className="pointer-events-none absolute inset-x-0 top-1/3 flex justify-center">
               <p className="max-w-sm rounded-xl border border-raised bg-panel/90 p-4 text-center text-muted">
-                Start with <b className="text-fg">+ Request</b>, then connect Start to it. Add a <b className="text-fg">Decision</b> to branch on the response, and end every path with a <b className="text-fg">Final</b>.
+                Click <b className="text-fg">+ Request</b>: it joins Start automatically. Each new block attaches to the one you selected, or drag from a pulsing dot to connect by hand. Add a <b className="text-fg">Decision</b> to branch on the response, and end every path with a <b className="text-fg">Final</b>.
               </p>
             </div>
           )}
         </div>
+        {selected === START && <StartInspector flow={flow} onChange={(start) => edit((f) => ({ ...f, start }))} />}
         {block && <FlowInspector flow={flow} block={block} onChange={(b) => edit((f) => ({ ...f, blocks: f.blocks.map((x) => (x.id === b.id ? b : x)) }))} onDelete={() => deleteBlock(block.id)} />}
       </div>
       {panel && <FlowTrace issues={issues} run={running ? { outcome: "error", finalId: null, message: "", outputs: {}, trace: live, error: null } : run} running={running} onSelect={setSelected} onClose={() => setPanel(false)} />}
