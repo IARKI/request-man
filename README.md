@@ -29,7 +29,7 @@ Download an installer from the [Releases](https://github.com/IARKI/request-man/r
 | Debian / Ubuntu | `.deb` (`sudo apt install ./RequestMan_*.deb`) |
 | Fedora / RHEL | `.rpm` |
 | Any Linux | `.AppImage` (`chmod +x`, then run) |
-| Windows | `.msi` or `-setup.exe` |
+| Windows | `.msi` or `-setup.exe`, or the portable `.zip` (unzip anywhere and run `RequestMan.exe`; no install, needs the WebView2 runtime that Windows 11 and current Windows 10 include) |
 | macOS | `.dmg` (Intel and Apple Silicon) |
 
 The installers are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn on first launch. On Windows choose "More info" then "Run anyway". On macOS right-click the app and choose Open.

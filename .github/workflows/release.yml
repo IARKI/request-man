@@ -49,14 +49,37 @@ jobs:
       - run: npm test
 
       - uses: tauri-apps/tauri-action@v0
+        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: RequestMan ${{ github.ref_name }}
-          releaseBody: Installers for Linux (.deb, .rpm, .AppImage), Windows (.msi, .exe) and macOS (.dmg). These builds are not code-signed.
+          releaseBody: Installers for Linux (.deb, .rpm, .AppImage), Windows (.msi, .exe, and a portable .zip) and macOS (.dmg). These builds are not code-signed.
           releaseDraft: true
           args: ${{ matrix.args }}
+
+      # A portable build for Windows: unzip anywhere and run RequestMan.exe, nothing is installed.
+      # It needs the WebView2 runtime, which Windows 11 and up-to-date Windows 10 already have.
+      - name: Windows portable zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $name = "RequestMan_${version}_windows_portable"
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item src-tauri/target/release/requestman.exe "$name/RequestMan.exe"
+          Copy-Item README.md, LICENSE $name
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+          "PORTABLE_ZIP=$name.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Attach the zip to the draft release
+        if: runner.os == 'Windows' && github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --method POST -H "Content-Type: application/zip" --input $env:PORTABLE_ZIP "https://uploads.github.com/repos/${{ github.repository }}/releases/${{ steps.tauri.outputs.releaseId }}/assets?name=$env:PORTABLE_ZIP"
 
       # Manual runs have no release, so keep the installers as downloadable artifacts instead.
       - uses: actions/upload-artifact@v4
@@ -69,4 +92,5 @@ jobs:
             src-tauri/target/release/bundle/**/*.AppImage
             src-tauri/target/release/bundle/**/*.msi
             src-tauri/target/release/bundle/**/*-setup.exe
+            RequestMan_*_windows_portable.zip
             src-tauri/target/universal-apple-darwin/release/bundle/**/*.dmg
