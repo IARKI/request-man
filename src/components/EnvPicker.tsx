@@ -132,9 +132,17 @@ export default function EnvPicker({ used, missing, onManage }: { used: string[];
                             className={`flex w-full items-center gap-2.5 rounded-lg border px-2 py-1.5 text-left ${on ? "border-line bg-raised/60" : "border-transparent"}`}
                           >
                             <span
-                              className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center border-[1.5px] text-xs font-bold text-bg ${c.mode === "one" ? "rounded-full" : "rounded-[5px]"} ${on ? "border-accent bg-accent" : "border-[#5b616c]"}`}
+                              className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center border-[1.5px] text-bg ${c.mode === "one" ? "rounded-full" : "rounded-[5px]"} ${on ? "border-accent bg-accent" : "border-[#5b616c]"}`}
                             >
-                              {on ? (c.mode === "one" ? "•" : "✓") : ""}
+                              {/* Drawn as shapes, not text glyphs: a glyph sits on the font's baseline, which is off-centre on some systems (Windows). */}
+                              {on &&
+                                (c.mode === "one" ? (
+                                  <span className="h-2 w-2 rounded-full bg-bg" />
+                                ) : (
+                                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M2 5.2l2.1 2.1L8 3" />
+                                  </svg>
+                                ))}
                             </span>
                             <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: e.color }} />
                             <span className="flex-1 truncate">{e.name}</span>
