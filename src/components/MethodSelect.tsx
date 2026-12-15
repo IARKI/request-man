@@ -43,7 +43,7 @@ export default function MethodSelect({ value, onChange }: { value: Method; onCha
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={`flex h-10 w-28 items-center justify-between rounded-lg border border-raised bg-panel px-3 font-mono font-semibold ${METHOD_TEXT[value] ?? ""}`}
+        className={`flex h-8 w-28 items-center justify-between rounded-lg border border-raised bg-panel px-3 font-mono font-semibold ${METHOD_TEXT[value] ?? ""}`}
       >
         {value}
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" className="text-muted" aria-hidden="true">
@@ -51,7 +51,7 @@ export default function MethodSelect({ value, onChange }: { value: Method; onCha
         </svg>
       </button>
       {open && (
-        <div role="listbox" aria-label="Method" className="absolute top-11 left-0 z-30 w-40 rounded-xl border border-line bg-panel py-1 shadow-2xl">
+        <div role="listbox" aria-label="Method" className="absolute top-9 left-0 z-30 w-40 rounded-xl border border-line bg-panel py-1 shadow-2xl">
           {METHODS.map((m) => (
             <button
               key={m}

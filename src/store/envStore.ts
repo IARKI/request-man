@@ -22,6 +22,8 @@ interface State extends EnvStore {
   moveCollection: (id: string, delta: -1 | 1) => void;
   deleteCollection: (id: string) => void;
   addEnvironment: (collectionId: string) => string;
+  /** A copy of an environment, placed right after it and named "<name> Copy". Returns the new id. */
+  duplicateEnvironment: (envId: string) => string | null;
   updateEnvironment: (envId: string, patch: Partial<Pick<Environment, "name" | "color">>) => void;
   setVariables: (envId: string, variables: Variable[]) => void;
   moveEnvironment: (envId: string, delta: -1 | 1) => void;
@@ -98,6 +100,21 @@ export const useEnvStore = create<State>((set, get) => ({
       ),
     }));
     return id;
+  },
+  duplicateEnvironment(envId) {
+    const id = crypto.randomUUID();
+    let made = false;
+    set((s) => ({
+      collections: s.collections.map((c) => {
+        const i = c.environments.findIndex((e) => e.id === envId);
+        if (i < 0) return c;
+        made = true;
+        const src = c.environments[i];
+        const copy = { ...structuredClone(src), id, name: `${src.name} Copy` };
+        return { ...c, environments: [...c.environments.slice(0, i + 1), copy, ...c.environments.slice(i + 1)] };
+      }),
+    }));
+    return made ? id : null;
   },
   updateEnvironment: (envId, patch) => set((s) => ({ collections: mapEnv(s.collections, envId, (e) => ({ ...e, ...patch })) })),
   setVariables: (envId, variables) => set((s) => ({ collections: mapEnv(s.collections, envId, (e) => ({ ...e, variables })) })),

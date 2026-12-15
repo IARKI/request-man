@@ -55,6 +55,12 @@ export function requestTexts(req: RequestItem): string[] {
   return [req.url, ...rows, ...body, ...auth];
 }
 
+/** Is the text the beginning of "http://" or "https://", typed so far? */
+export const isPartialScheme = (text: string): boolean => {
+  const t = text.trim().toLowerCase();
+  return t !== "" && ["http://", "https://"].some((s) => s.startsWith(t));
+};
+
 export function buildRequest(req: RequestItem, vars: ResolvedVar[]): BuiltRequest {
   const missing = new Set<string>();
   const fill = (text: string) => {
@@ -81,8 +87,9 @@ export function buildRequest(req: RequestItem, vars: ResolvedVar[]): BuiltReques
     const glue = head.includes("?") ? (/[?&]$/.test(head) ? "" : "&") : "?";
     url = head + glue + query.join("&") + frag;
   }
-  // Like Postman, assume http:// when no scheme is given (handy for localhost).
-  if (url && !url.includes("{{") && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = `http://${url}`;
+  // Like Postman, assume http:// when no scheme is given (handy for localhost). Not while the user is
+  // still typing the scheme itself ("ht", "http:", "https:/"), or "http" would turn into "http://http".
+  if (url && !url.includes("{{") && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !isPartialScheme(url)) url = `http://${url}`;
 
   const headers = req.headers
     .filter((h) => h.enabled && h.key.trim())

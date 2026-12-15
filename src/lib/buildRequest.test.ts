@@ -66,6 +66,12 @@ describe("buildRequest", () => {
     const spaced: ResolvedVar[] = [{ ...vars[0], key: "url", value: "  https://httpbin.org " }];
     expect(buildRequest(req({ url: "{{url}}/get" }), spaced).url).toBe("https://httpbin.org/get");
   });
+  it("does not add http:// while the scheme is still being typed", () => {
+    for (const typed of ["h", "ht", "http", "http:", "http:/", "https", "https:/", "HTTP"]) expect(buildRequest(req({ url: typed }), []).url).toBe(typed);
+    // anything else that does not start like a scheme gets it
+    expect(buildRequest(req({ url: "httpbin.org" }), []).url).toBe("http://httpbin.org");
+    expect(buildRequest(req({ url: "hello" }), []).url).toBe("http://hello");
+  });
   it("assumes http:// when there is no scheme", () => {
     expect(buildRequest(req({ url: "localhost:3000/x" }), []).url).toBe("http://localhost:3000/x");
   });

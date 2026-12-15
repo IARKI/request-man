@@ -4,12 +4,14 @@ import { ENV_COLORS } from "../lib/templates";
 import type { Variable } from "../lib/types";
 import { useEnvStore } from "../store/envStore";
 import ConfirmDialog from "./ConfirmDialog";
+import Icon from "./Icon";
 import ExportEnvDialog from "./ExportEnvDialog";
 import NewCollectionDialog from "./NewCollectionDialog";
 import type { EnvScope } from "../lib/envExport";
 
 const label = "text-[11px] tracking-wide text-muted uppercase";
 const input = "h-9 rounded-lg border border-line bg-bg px-3 outline-none focus:border-accent";
+const squareBtn = "flex h-7 w-7 items-center justify-center rounded-lg border border-line text-muted hover:bg-raised hover:text-fg disabled:opacity-40";
 const ghost = "h-7 rounded-lg border border-line px-3 text-xs disabled:opacity-40";
 const danger = "h-7 rounded-lg border border-danger/40 px-3 text-xs text-danger";
 const iconBtn = "flex h-6 w-6 items-center justify-center rounded text-muted hover:bg-raised disabled:opacity-30";
@@ -99,11 +101,11 @@ export default function ManageEnvironments({ onDone }: { onDone: () => void }) {
           <div className="flex items-center justify-between">
             <div className={label}>Collections · priority ↓</div>
             <div className="flex gap-1.5">
-              <button onClick={() => setExporting({ kind: "all" })} disabled={s.collections.length === 0} className={ghost}>
-                Export all…
+              <button aria-label="Export all" title="Export all" onClick={() => setExporting({ kind: "all" })} disabled={s.collections.length === 0} className={squareBtn}>
+                <Icon name="export" />
               </button>
-              <button onClick={() => setNewCollection(true)} className={ghost}>
-                + Collection
+              <button aria-label="New collection" title="New collection" onClick={() => setNewCollection(true)} className={squareBtn}>
+                <Icon name="plus" />
               </button>
             </div>
           </div>
@@ -228,6 +230,15 @@ export default function ManageEnvironments({ onDone }: { onDone: () => void }) {
                       </div>
                     </div>
                     <div className="mb-1 flex gap-1.5">
+                      <button
+                        onClick={() => {
+                          const id = s.duplicateEnvironment(env.id);
+                          if (id) setSel({ c: collection.id, e: id });
+                        }}
+                        className={ghost}
+                      >
+                        Duplicate
+                      </button>
                       <button onClick={() => setExporting({ kind: "environment", id: env.id })} className={ghost}>
                         Export…
                       </button>

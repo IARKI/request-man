@@ -18,7 +18,6 @@ import ScriptsEditor from "./ScriptsEditor";
 import RequestFlowTab from "./RequestFlowTab";
 import BodyEditor from "./BodyEditor";
 import KeyValueEditor from "./KeyValueEditor";
-import VariableChips from "./VariableChips";
 
 type Tab = "params" | "headers" | "body" | "auth" | "scripts" | "flow";
 
@@ -86,17 +85,17 @@ export default function RequestEditor() {
           placeholder="{{baseUrl}}/users"
           onChange={(url) => patch({ url, params: paramsFromUrl(url, draft.params) })}
           onKeyDown={(e) => e.key === "Enter" && void send()}
-          className="h-10 rounded-lg border border-raised bg-panel px-3 font-mono outline-none focus:border-accent"
+          className="h-8 rounded-lg border border-raised bg-panel px-3 font-mono outline-none focus:border-accent"
         />
         {busy ? (
-          <button onClick={cancel} className="h-10 w-24 rounded-lg border border-danger/60 px-5 font-semibold text-danger">
+          <button onClick={cancel} className="h-8 w-24 rounded-lg border border-danger/60 px-5 font-semibold text-danger">
             Cancel
           </button>
         ) : (
           <button
             onClick={() => void send()}
             disabled={!draft.url.trim()}
-            className="h-10 w-24 rounded-lg bg-accent px-5 font-semibold text-bg disabled:opacity-50"
+            className="h-8 w-24 rounded-lg bg-accent px-5 font-semibold text-bg disabled:opacity-50"
           >
             Send
           </button>
@@ -109,8 +108,6 @@ export default function RequestEditor() {
           <span className={`truncate ${built.missing.length ? "text-warn" : "text-fg"}`}>{built.url}</span>
         </div>
       )}
-
-      <VariableChips texts={requestTexts(draft)} vars={vars} />
 
       <div role="tablist" className="flex gap-5 border-b border-raised">
         {tabs.map((t) => (
