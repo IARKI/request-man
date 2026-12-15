@@ -16,7 +16,7 @@ export interface Pos {
   y: number;
 }
 
-export type FlowBlock = RequestBlock | DecisionBlock | FinalBlock;
+export type FlowBlock = RequestBlock | DecisionBlock | SetVarBlock | FinalBlock;
 
 export type RequestSource =
   | { kind: "inline"; request: RequestItem }
@@ -45,6 +45,20 @@ export interface DecisionBlock {
   branches: Branch[];
   /** Taken when no branch matches. */
   else: string | null;
+  pos: Pos;
+}
+
+/** Sets variables and carries on. Values may use {{variables}} and {{steps.key.…}}. */
+export interface SetVarBlock {
+  id: string;
+  type: "setvar";
+  name: string;
+  assignments: { key: string; value: string }[];
+  /** Also keep them as variables until the app closes, like variables set by scripts. */
+  useInSession: boolean;
+  /** Also write them into the selected environment with the highest priority. */
+  saveToEnv: boolean;
+  next: string | null;
   pos: Pos;
 }
 
@@ -152,6 +166,14 @@ export type TraceStep =
       /** Id of the branch taken, "else", or null if the flow could not continue. */
       taken: string | null;
       branches: { id: string; name: string; matched: boolean; conditions: { text: string; passed: boolean; actual: string; error?: string }[] }[];
+    }
+  | {
+      type: "setvar";
+      blockId: string;
+      name: string;
+      startedAt: number;
+      durationMs: number;
+      assigned: Record<string, string>;
     }
   | {
       type: "final";

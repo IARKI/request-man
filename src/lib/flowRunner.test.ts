@@ -1,7 +1,7 @@
 import { getQuickJS } from "quickjs-emscripten";
 import { beforeAll, describe, expect, it } from "vitest";
 import { evalFlowExpression } from "./flowExpression";
-import { newBranch, newCondition, newDecisionBlock, newFinalBlock, newFlow, newRequestBlock } from "./flowModel";
+import { newBranch, newCondition, newDecisionBlock, newFinalBlock, newFlow, newRequestBlock, newSetVarBlock } from "./flowModel";
 import { runFlow, runPreFlow, type ExecResult, type FlowDeps } from "./flowRunner";
 import type { DecisionBlock, Flow, RequestBlock, TraceStep } from "./flowTypes";
 import type { HttpResponse, RequestItem } from "./types";
@@ -118,6 +118,41 @@ describe("runFlow", () => {
     expect(sent[1].texts).toBe("steps.a.body.id=42&prev.header.x-token=tk");
     expect(sent[0].envIds).toEqual(["staging"]);
     expect(sent[1].envIds).toEqual(["prod"]);
+  });
+
+  it("Set variable: later blocks see the values, and session/env flags are passed on", async () => {
+    const a = newRequestBlock("a", { x: 0, y: 0 });
+    (a.source as { kind: "inline"; request: RequestItem }).request = req("ra", "https://x.test/a");
+    const set = newSetVarBlock("Set", { x: 0, y: 0 });
+    set.assignments = [{ key: "uid", value: "{{steps.a.body.id}}" }, { key: "path", value: "/u/{{uid}}/{{env}}" }];
+    const b = newRequestBlock("b", { x: 0, y: 0 });
+    (b.source as { kind: "inline"; request: RequestItem }).request = req("rb", "https://x.test/b");
+    const fin = newFinalBlock("Done", "success", { x: 0, y: 0 });
+    fin.message = "{{path}}";
+    a.next = set.id;
+    set.next = b.id;
+    b.next = fin.id;
+    const flow: Flow = { ...newFlow("Set"), start: a.id, blocks: [a, set, b, fin] };
+    const { d, sent, outputs } = deps({ "https://x.test/a": ok("a", 200, { id: 7 }), "https://x.test/b": ok("b", 200, {}) });
+    const r = await runFlow(flow, d, { envIds: [] });
+    expect(r.outcome).toBe("success");
+    expect(sent[1].texts).toBe("uid=7&path=/u/7/staging");
+    expect(r.message).toBe("/u/7/staging");
+    expect(r.trace.map((t) => t.type)).toEqual(["request", "setvar", "request", "final"]);
+    expect(outputs[0]).toEqual({ o: { uid: "7", path: "/u/7/staging" }, where: { session: true, saveToEnv: false } });
+  });
+
+  it("Set variable with both flags off keeps values to this run only", async () => {
+    const set = newSetVarBlock("Set", { x: 0, y: 0 });
+    set.useInSession = false;
+    set.assignments = [{ key: "k", value: "v" }];
+    const fin = newFinalBlock("Done", "success", { x: 0, y: 0 });
+    fin.message = "{{k}}";
+    set.next = fin.id;
+    const { d, outputs } = deps({});
+    const r = await runFlow({ ...newFlow("S"), start: set.id, blocks: [set, fin] }, d, { envIds: [] });
+    expect(r.message).toBe("v");
+    expect(outputs).toEqual([]);
   });
 
   it("matches with any, and ignores branches that have no conditions", async () => {

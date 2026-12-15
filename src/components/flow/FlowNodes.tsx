@@ -87,6 +87,25 @@ export function DecisionNode({ data, selected }: NodeProps) {
   );
 }
 
+export function SetVarNode({ data, selected }: NodeProps) {
+  const { block, state, invalid } = data as BlockData;
+  if (block.type !== "setvar") return null;
+  const names = block.assignments.filter((a) => a.key.trim()).map((a) => a.key.trim());
+  return (
+    <Shell selected={selected} state={state} invalid={invalid} accent="#22d3ee">
+      <Handle type="target" position={Position.Left} id="in" style={dot("#9aa1ac")} />
+      <div className="flex items-center gap-2 px-3 pt-2 pb-1">
+        <Tag color="#22d3ee">Set variable</Tag>
+        <span className="truncate font-semibold">{block.name}</span>
+      </div>
+      <div className="truncate px-3 pb-2 font-mono text-[11px] text-muted">{names.length ? names.join(", ") : "no variables yet"}</div>
+      <div className="border-t border-raised py-1">
+        <Port label="Next" id="next" color="#4ade80" hint={block.saveToEnv ? "saved to environment" : block.useInSession ? "kept for the session" : "this run only"} connected={!!block.next} />
+      </div>
+    </Shell>
+  );
+}
+
 export function FinalNode({ data, selected }: NodeProps) {
   const { block, state, invalid } = data as BlockData;
   if (block.type !== "final") return null;
@@ -114,4 +133,4 @@ export function StartNode({ selected, data }: NodeProps) {
   );
 }
 
-export const nodeTypes = { request: RequestNode, decision: DecisionNode, final: FinalNode, start: StartNode };
+export const nodeTypes = { request: RequestNode, decision: DecisionNode, setvar: SetVarNode, final: FinalNode, start: StartNode };

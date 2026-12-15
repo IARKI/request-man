@@ -66,6 +66,7 @@ const conditionTexts = (c: Condition): string[] => [c.value, c.source.kind === "
 function referencingTexts(b: FlowBlock): string[] {
   if (b.type === "request") return b.source.kind === "inline" ? requestTexts(b.source.request) : [];
   if (b.type === "decision") return b.branches.flatMap((br) => br.conditions.flatMap(conditionTexts));
+  if (b.type === "setvar") return b.assignments.map((a) => a.value);
   return [b.message, ...b.outputs.map((o) => o.value)];
 }
 
@@ -120,6 +121,18 @@ export function validateFlow(flow: Flow, ctx: ValidateContext): Issue[] {
         }
       }
       if (!b.else) err(`${b.name}: connect Else, which runs when no branch matches.`, b.id);
+    }
+
+    if (b.type === "setvar") {
+      if (!b.next) err(`${b.name}: connect this block to the next block.`, b.id);
+      if (b.assignments.length === 0) warn(`${b.name}: it sets no variables.`, b.id);
+      const keys = new Set<string>();
+      for (const a of b.assignments) {
+        if (!a.key.trim()) err(`${b.name}: a variable has no name.`, b.id);
+        else if (!/^[\w.-]+$/.test(a.key.trim())) err(`${b.name}: "${a.key}" is not a valid variable name.`, b.id);
+        else if (keys.has(a.key.trim())) err(`${b.name}: "${a.key}" is listed twice.`, b.id);
+        keys.add(a.key.trim());
+      }
     }
 
     if (b.type === "final") {

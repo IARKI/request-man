@@ -2,7 +2,7 @@ import { Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, 
 import "@xyflow/react/dist/style.css";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { canLinkRequest } from "../../lib/flowDeps";
-import { newDecisionBlock, newFinalBlock, newRequestBlock, removeBlock, uniqueKey } from "../../lib/flowModel";
+import { newDecisionBlock, newFinalBlock, newRequestBlock, newSetVarBlock, removeBlock, uniqueKey } from "../../lib/flowModel";
 import { runFlowNow } from "../../lib/flowRuntime";
 import type { Flow, FlowBlock, FlowRunResult, TraceStep } from "../../lib/flowTypes";
 import { hasErrors, validateFlow } from "../../lib/flowValidate";
@@ -32,6 +32,8 @@ function edgesOf(flow: Flow, taken: Set<string>): Edge[] {
     if (b.type === "request") {
       add(b.id, "next", b.next);
       add(b.id, "error", b.onError);
+    } else if (b.type === "setvar") {
+      add(b.id, "next", b.next);
     } else if (b.type === "decision") {
       b.branches.forEach((br) => add(b.id, `b:${br.id}`, br.to));
       add(b.id, "else", b.else);
@@ -48,6 +50,7 @@ function connect(flow: Flow, source: string, handle: string, target: string | nu
     blocks: flow.blocks.map((b): FlowBlock => {
       if (b.id !== source) return b;
       if (b.type === "request") return handle === "error" ? { ...b, onError: target } : { ...b, next: target };
+      if (b.type === "setvar") return { ...b, next: target };
       if (b.type === "decision") return handle === "else" ? { ...b, else: target } : { ...b, branches: b.branches.map((br) => (`b:${br.id}` === handle ? { ...br, to: target } : br)) };
       return b;
     }),
@@ -63,6 +66,7 @@ function takenEdges(flow: Flow, trace: TraceStep[]): Set<string> {
     const nextId = trace[i + 1]?.blockId;
     if (!b || !nextId) return;
     if (b.type === "request") taken.add(`${b.id}:${b.next === nextId ? "next" : "error"}`);
+    if (b.type === "setvar") taken.add(`${b.id}:next`);
     if (b.type === "decision" && t.type === "decision") taken.add(`${b.id}:${t.taken === "else" || !t.taken ? "else" : `b:${t.taken}`}`);
   });
   return taken;
@@ -74,7 +78,7 @@ function autoConnect(flow: Flow, from: string | null, to: string): Flow {
   if (from === START) return flow.start && flow.start !== to ? flow : { ...flow, start: to };
   const b = flow.blocks.find((x) => x.id === from);
   if (!b || b.id === to) return flow;
-  if (b.type === "request") return b.next ? flow : connect(flow, b.id, "next", to);
+  if (b.type === "request" || b.type === "setvar") return b.next ? flow : connect(flow, b.id, "next", to);
   if (b.type === "decision") {
     const open = b.branches.find((br) => !br.to);
     if (open) return connect(flow, b.id, `b:${open.id}`, to);
@@ -214,6 +218,9 @@ function Canvas({ flowId }: { flowId: string }) {
         </button>
         <button className={tb} onClick={() => addBlock((_, pos) => newDecisionBlock("Decision", pos))}>
           + Decision
+        </button>
+        <button className={tb} onClick={() => addBlock((f, pos) => newSetVarBlock(uniqueName(f, "Set variable"), pos))}>
+          + Set variable
         </button>
         <span className="relative">
           <button className={tb} aria-expanded={finalMenu} aria-haspopup="menu" onClick={() => setFinalMenu(!finalMenu)}>

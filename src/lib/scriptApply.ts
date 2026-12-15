@@ -11,6 +11,16 @@ export function writableEnv(collections: EnvCollection[], selected: string[]): E
   return active.length ? active[active.length - 1] : null;
 }
 
+/**
+ * Where a flow writes variable `key`: the highest-priority selected environment that already has it,
+ * otherwise the highest-priority selected environment.
+ */
+export function envForVariable(collections: EnvCollection[], selected: string[], key: string): Environment | null {
+  const active = collections.flatMap((c) => c.environments).filter((e) => selected.includes(e.id));
+  const has = active.filter((e) => e.variables.some((v) => v.key === key));
+  return has.length ? has[has.length - 1] : writableEnv(collections, selected);
+}
+
 export const varsToMap = (vars: Variable[]): Record<string, string> => Object.fromEntries(vars.filter((v) => v.key.trim()).map((v) => [v.key, v.value]));
 
 /** Apply a script's edits to an environment's variables: values change in place (keeping secret flags), new keys are appended, removed keys dropped. */

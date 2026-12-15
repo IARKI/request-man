@@ -22,6 +22,12 @@ function StepRow({ t, onSelect }: { t: TraceStep; onSelect: (id: string) => void
         <span className="font-semibold">{t.name}</span>
         <span className="min-w-0 flex-1 truncate text-muted">→ {t.taken === "else" ? "Else" : (t.branches.find((b) => b.id === t.taken)?.name ?? "nothing")}</span>
       </>
+    ) : t.type === "setvar" ? (
+      <>
+        <span className="rounded bg-cyan-400/15 px-1.5 text-[10px] font-semibold text-cyan-400 uppercase">Set</span>
+        <span className="font-semibold">{t.name}</span>
+        <span className="min-w-0 flex-1 truncate text-muted">{Object.keys(t.assigned).join(", ") || "nothing"}</span>
+      </>
     ) : (
       <>
         <span className={`rounded px-1.5 text-[10px] font-semibold uppercase ${t.outcome === "success" ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger"}`}>{t.outcome}</span>
@@ -57,6 +63,7 @@ function StepRow({ t, onSelect }: { t: TraceStep; onSelect: (id: string) => void
                 ))}
               </div>
             ))}
+          {t.type === "setvar" && Object.entries(t.assigned).map(([k, v]) => <div key={k}>{k} = {v}</div>)}
           {t.type === "final" && Object.entries(t.outputs).map(([k, v]) => <div key={k}>{k} = {v}</div>)}
         </div>
       )}

@@ -4,7 +4,7 @@ import { runFlow, type ExecResult, type FlowDeps, type RunOptions } from "./flow
 import type { Flow, FlowRunResult } from "./flowTypes";
 import { cancelRequest, sendRequest } from "./ipc";
 import { resolveVariables, type ResolvedVar } from "./resolve";
-import { applyEnvChanges, applyRequestChanges, builtToScriptRequest, draftToScriptRequest, hasScript, resolvedToMap, responseToScript, scriptInput, writableEnv } from "./scriptApply";
+import { applyEnvChanges, applyRequestChanges, builtToScriptRequest, envForVariable, draftToScriptRequest, hasScript, resolvedToMap, responseToScript, scriptInput, writableEnv } from "./scriptApply";
 import { engine, execute } from "./scriptEngine";
 import { findRequest, rootOf } from "./tree";
 import type { RequestItem } from "./types";
@@ -78,8 +78,16 @@ export function realDeps(): FlowDeps {
       if (where.session) useScriptVars.getState().replace({ ...useScriptVars.getState().vars, ...outputs });
       if (where.saveToEnv) {
         const { collections, selected } = useEnvStore.getState();
-        const env = writableEnv(collections, selected);
-        if (env) useEnvStore.getState().setVariables(env.id, applyEnvChanges(env.variables, { ...Object.fromEntries(env.variables.filter((v) => v.key.trim()).map((v) => [v.key, v.value])), ...outputs }));
+        // Each variable goes to the highest-priority selected environment that already has it, else to the highest-priority one.
+        const byEnv = new Map<string, Record<string, string>>();
+        for (const [key, value] of Object.entries(outputs)) {
+          const env = envForVariable(collections, selected, key);
+          if (env) byEnv.set(env.id, { ...byEnv.get(env.id), [key]: value });
+        }
+        for (const [envId, vars] of byEnv) {
+          const env = useEnvStore.getState().collections.flatMap((c) => c.environments).find((e) => e.id === envId)!;
+          useEnvStore.getState().setVariables(envId, applyEnvChanges(env.variables, { ...Object.fromEntries(env.variables.filter((v) => v.key.trim()).map((v) => [v.key, v.value])), ...vars }));
+        }
       }
     },
     async evalExpression(code, steps, prev) {

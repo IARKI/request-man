@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEnvChanges, applyRequestChanges, draftToScriptRequest, writableEnv } from "./scriptApply";
+import { applyEnvChanges, applyRequestChanges, draftToScriptRequest, envForVariable, writableEnv } from "./scriptApply";
 import { buildRequest } from "./buildRequest";
 import type { EnvCollection, RequestItem } from "./types";
 
@@ -54,5 +54,21 @@ describe("script edits reach the sent request", () => {
     const built = buildRequest(out, [{ key: "id", value: "42", secret: false, from: { collection: "", environment: "Script variables", color: "" }, overrides: [] }]);
     expect(built.url).toBe("https://x.test/42");
     expect(built.headers).toContainEqual({ key: "X-Request-Id", value: "42" });
+  });
+});
+
+describe("envForVariable", () => {
+  const env = (id: string, keys: string[]) => ({ id, name: id, color: "", variables: keys.map((key) => ({ key, value: "", secret: false })) });
+  const cols = [
+    { id: "c1", name: "A", mode: "many", environments: [env("a1", ["token"]), env("a2", [])] },
+    { id: "c2", name: "B", mode: "many", environments: [env("b1", ["token"]), env("b2", [])] },
+  ] as unknown as EnvCollection[];
+  it("updates the last selected environment that already has the variable", () => {
+    expect(envForVariable(cols, ["a1", "b1", "b2"], "token")?.id).toBe("b1");
+    expect(envForVariable(cols, ["a1", "b2"], "token")?.id).toBe("a1");
+  });
+  it("falls back to the last selected environment, or null", () => {
+    expect(envForVariable(cols, ["a1", "b2"], "other")?.id).toBe("b2");
+    expect(envForVariable(cols, [], "token")).toBeNull();
   });
 });

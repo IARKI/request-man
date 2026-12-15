@@ -1,4 +1,4 @@
-import { NO_VALUE_OPS, type Branch, type CondOp, type Condition, type CondSource, type DecisionBlock, type FinalBlock, type Flow, type FlowBlock, type RequestBlock } from "../../lib/flowTypes";
+import { NO_VALUE_OPS, type Branch, type CondOp, type Condition, type CondSource, type DecisionBlock, type FinalBlock, type Flow, type FlowBlock, type RequestBlock, type SetVarBlock } from "../../lib/flowTypes";
 import { OP_TEXT } from "../../lib/flowConditions";
 import { canLinkRequest } from "../../lib/flowDeps";
 import { newBranch, newCondition } from "../../lib/flowModel";
@@ -11,6 +11,7 @@ import RequestPickerDialog from "./RequestPickerDialog";
 import Dialog from "../Dialog";
 import Icon from "../Icon";
 import { useState } from "react";
+import { envForVariable } from "../../lib/scriptApply";
 
 const input = "h-8 w-full rounded-md border border-line bg-bg px-2 text-xs outline-none focus:border-accent";
 const mono = `${input} font-mono`;
@@ -41,7 +42,7 @@ export default function FlowInspector({ flow, block, onChange, onDelete }: { flo
   return (
     <aside aria-label="Block settings" className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-raised bg-panel">
       <div className="flex items-center justify-between px-4 py-3">
-        <h2 className="font-semibold capitalize">{block.type === "final" ? "Final block" : `${block.type} block`}</h2>
+        <h2 className="font-semibold capitalize">{block.type === "final" ? "Final block" : block.type === "setvar" ? "Set variable block" : `${block.type} block`}</h2>
         <span className="flex gap-1.5">
           {block.type !== "final" && <ConnectionsButton flow={flow} block={block} onChange={onChange} />}
           <button aria-label="Delete block" title="Delete block" onClick={onDelete} className="flex h-8 w-8 items-center justify-center rounded-md border border-danger/50 bg-danger/15 text-danger hover:bg-danger/25">
@@ -51,6 +52,7 @@ export default function FlowInspector({ flow, block, onChange, onDelete }: { flo
       </div>
       {block.type === "request" && <RequestInspector flow={flow} block={block} onChange={onChange} />}
       {block.type === "decision" && <DecisionInspector flow={flow} block={block} onChange={onChange} />}
+      {block.type === "setvar" && <SetVarInspector block={block} onChange={onChange} />}
       {block.type === "final" && <FinalInspector block={block} onChange={onChange} />}
     </aside>
   );
@@ -282,6 +284,103 @@ function DecisionInspector({ flow, block, onChange }: { flow: Flow; block: Decis
   );
 }
 
+/* --------------------------------- env target --------------------------------- */
+
+/** Info button that opens a short explanation of how the environment is chosen. */
+function WhereInfo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex">
+      <button type="button" aria-label="How the environment is chosen" aria-expanded={open} onClick={() => setOpen(!open)} onBlur={() => setOpen(false)} className="flex h-5 w-5 items-center justify-center rounded text-muted hover:bg-raised hover:text-fg">
+        <Icon name="info" size={13} />
+      </button>
+      {open && (
+        <span role="tooltip" className="absolute top-6 right-0 z-30 w-64 rounded-lg border border-line bg-panel p-2.5 text-[11px] leading-snug font-normal tracking-normal text-fg normal-case shadow-2xl">
+          Each variable is saved into one selected environment. If one or more selected environments already have a variable with this name, the last of them (highest priority) is updated. If none has it, it is added to the last selected environment. Nothing is saved when no environment is selected.
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Says which environment a variable will be written to, given what is selected now. */
+function EnvTarget({ name }: { name: string }) {
+  const collections = useEnvStore((s) => s.collections);
+  const selected = useEnvStore((s) => s.selected);
+  const key = name.trim();
+  if (!key) return null;
+  const env = envForVariable(collections, selected, key);
+  const owner = env ? collections.find((c) => c.environments.some((e) => e.id === env.id)) : undefined;
+  const exists = !!env && env.variables.some((v) => v.key === key);
+  return (
+    <p className="flex items-center gap-1 text-[11px] text-muted">
+      {env ? (
+        <>
+          <span>{exists ? "Updates in" : "Added to"}</span>
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: env.color }} />
+          <span className="truncate font-medium text-fg">
+            {owner ? `${owner.name} / ` : ""}
+            {env.name}
+          </span>
+        </>
+      ) : (
+        <span className="text-warn">Not saved: no environment is selected.</span>
+      )}
+      <span className="ml-auto">
+        <WhereInfo />
+      </span>
+    </p>
+  );
+}
+
+/* --------------------------------- set variable --------------------------------- */
+
+function SetVarInspector({ block, onChange }: { block: SetVarBlock; onChange: (b: SetVarBlock) => void }) {
+  const set = (i: number, p: Partial<{ key: string; value: string }>) => onChange({ ...block, assignments: block.assignments.map((a, j) => (j === i ? { ...a, ...p } : a)) });
+  return (
+    <>
+      <Section title="Set variable">
+        <Field title="Name">
+          <input aria-label="Block name" value={block.name} onChange={(e) => onChange({ ...block, name: e.target.value })} className={input} />
+        </Field>
+        <p className="text-[11px] text-muted">The blocks after this one can use these as {"{{name}}"}.</p>
+      </Section>
+      <Section title="Variables" action={<button onClick={() => onChange({ ...block, assignments: [...block.assignments, { key: "", value: "" }] })} className={small}>+ Add</button>}>
+        {block.assignments.map((a, i) => (
+          <div key={i} className="flex flex-col gap-1.5 rounded-lg border border-raised bg-bg/50 p-2">
+            <div className="flex items-center gap-1.5">
+              <input aria-label="Variable name" placeholder="name, e.g. token" value={a.key} onChange={(e) => set(i, { key: e.target.value })} className={`${mono} min-w-0 flex-1`} />
+              <button aria-label="Remove variable" onClick={() => onChange({ ...block, assignments: block.assignments.filter((_, j) => j !== i) })} className={small}>
+                ×
+              </button>
+            </div>
+            <div className="flex">
+              <VarInput aria-label="Variable value" placeholder="{{steps.login.body.token}}" value={a.value} onChange={(value) => set(i, { value })} className={mono} />
+            </div>
+            {block.saveToEnv && <EnvTarget name={a.key} />}
+          </div>
+        ))}
+      </Section>
+      <Section title="Keep">
+        <label className="flex items-start gap-2">
+          <input type="checkbox" checked={block.useInSession} onChange={(e) => onChange({ ...block, useInSession: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
+          <span>
+            Keep as variables until the app closes
+            <span className="block text-[11px] text-muted">Same as variables set by scripts. Off: only this run sees them.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="checkbox" checked={block.saveToEnv} onChange={(e) => onChange({ ...block, saveToEnv: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
+          <span>
+            Also save into the selected environment
+            <span className="block text-[11px] text-muted">Kept on disk. Updates the selected environment that already has the variable, else adds it to the last selected one.</span>
+          </span>
+        </label>
+      </Section>
+    </>
+  );
+}
+
 /* ---------------------------------- final ---------------------------------- */
 
 function FinalInspector({ block, onChange }: { block: FinalBlock; onChange: (b: FinalBlock) => void }) {
@@ -306,12 +405,17 @@ function FinalInspector({ block, onChange }: { block: FinalBlock; onChange: (b: 
       <Section title="Output variables" action={<button onClick={() => onChange({ ...block, outputs: [...block.outputs, { key: "", value: "" }] })} className={small}>+ Add</button>}>
         {block.outputs.length === 0 && <p className="text-muted">Outputs become variables, for example a token for the next request.</p>}
         {block.outputs.map((o, i) => (
-          <div key={i} className="flex items-center gap-1.5">
-            <input aria-label="Variable name" placeholder="token" value={o.key} onChange={(e) => setOut(i, { key: e.target.value })} className={`${mono} w-24 shrink-0`} />
-            <VarInput aria-label="Variable value" placeholder="{{steps.login.body.token}}" value={o.value} onChange={(value) => setOut(i, { value })} className={mono} />
-            <button aria-label="Remove output" onClick={() => onChange({ ...block, outputs: block.outputs.filter((_, j) => j !== i) })} className={small}>
-              ×
-            </button>
+          <div key={i} className="flex flex-col gap-1.5 rounded-lg border border-raised bg-bg/50 p-2">
+            <div className="flex items-center gap-1.5">
+              <input aria-label="Variable name" placeholder="name, e.g. token" value={o.key} onChange={(e) => setOut(i, { key: e.target.value })} className={`${mono} min-w-0 flex-1`} />
+              <button aria-label="Remove output" onClick={() => onChange({ ...block, outputs: block.outputs.filter((_, j) => j !== i) })} className={small}>
+                ×
+              </button>
+            </div>
+            <div className="flex">
+              <VarInput aria-label="Variable value" placeholder="{{steps.login.body.token}}" value={o.value} onChange={(value) => setOut(i, { value })} className={mono} />
+            </div>
+            {block.saveToEnv && <EnvTarget name={o.key} />}
           </div>
         ))}
         {block.outputs.length > 0 && (
@@ -327,7 +431,7 @@ function FinalInspector({ block, onChange }: { block: FinalBlock; onChange: (b: 
               <input type="checkbox" checked={block.saveToEnv} onChange={(e) => onChange({ ...block, saveToEnv: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
               <span>
                 Also save into the selected environment
-                <span className="block text-[11px] text-muted">Written to the highest-priority selected environment, so it is kept on disk.</span>
+                <span className="block text-[11px] text-muted">Kept on disk. Updates the selected environment that already has the variable, else adds it to the last selected one.</span>
               </span>
             </label>
           </>
@@ -376,7 +480,9 @@ function ConnectionsBody({ flow, block, onChange, onClose }: { flow: Flow; block
   const others = flow.blocks.filter((b) => b.id !== block.id);
   const nameOf = (b: FlowBlock) => (b.type === "request" ? b.key : b.name);
   const ports: { label: string; value: string | null; set: (to: string | null) => FlowBlock }[] =
-    block.type === "request"
+    block.type === "setvar"
+      ? [{ label: "Then → go to", value: block.next, set: (to) => ({ ...block, next: to }) }]
+      : block.type === "request"
       ? [
           { label: "When it gets a response → go to", value: block.next, set: (to) => ({ ...block, next: to }) },
           { label: "If the request fails → go to", value: block.onError, set: (to) => ({ ...block, onError: to }) },

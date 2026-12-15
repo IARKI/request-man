@@ -51,6 +51,9 @@ export async function runFlow(flow: Flow, deps: FlowDeps, opts: RunOptions): Pro
   const byId = new Map<string, FlowBlock>(flow.blocks.map((b) => [b.id, b]));
   const steps: Record<string, StepData> = {};
   let prev: string | null = null;
+  /** Variables set by Set variable blocks in this run, visible to every block after them. */
+  const local: Record<string, string> = {};
+  const localVars = (): ResolvedVar[] => Object.entries(local).map(([key, value]) => ({ key, value, secret: false, from: { collection: "", environment: "Flow variables", color: "#a78bfa" }, overrides: [] }));
   const emit = (t: TraceStep) => {
     trace.push(t);
     opts.onStep?.(t);
@@ -91,7 +94,7 @@ export async function runFlow(flow: Flow, deps: FlowDeps, opts: RunOptions): Pro
         }
       }
 
-      const extraVars = stepVariables(requestTexts(resolved.request), steps, prev);
+      const extraVars = [...localVars(), ...stepVariables(requestTexts(resolved.request), steps, prev)];
       const result = await deps.executeRequest(resolved.request, { envIds, extraVars, signal: opts.signal });
       const durationMs = now() - startedAt;
       if (result.error !== undefined || !result.response) {
@@ -114,7 +117,7 @@ export async function runFlow(flow: Flow, deps: FlowDeps, opts: RunOptions): Pro
 
     if (block.type === "decision") {
       const envIds = opts.envIds;
-      const vars = deps.variables(envIds);
+      const vars = [...deps.variables(envIds), ...localVars()];
       const ctx = evalContext(steps, prev, vars, deps);
       const evaluated: Extract<TraceStep, { type: "decision" }>["branches"] = [];
       let taken: Branch | null = null;
@@ -134,8 +137,25 @@ export async function runFlow(flow: Flow, deps: FlowDeps, opts: RunOptions): Pro
       continue;
     }
 
+    if (block.type === "setvar") {
+      const vars = [...deps.variables(opts.envIds), ...localVars()];
+      const assigned: Record<string, string> = {};
+      for (const a of block.assignments) {
+        const key = a.key.trim();
+        if (!key) continue;
+        const extra = stepVariables([a.value], steps, prev);
+        // Later assignments in the same block may use the earlier ones.
+        assigned[key] = interpolate(a.value, [...vars, ...localVars(), ...extra]).text;
+        local[key] = assigned[key];
+      }
+      if (Object.keys(assigned).length && (block.useInSession || block.saveToEnv)) deps.applyOutputs(assigned, { session: block.useInSession, saveToEnv: block.saveToEnv });
+      emit({ type: "setvar", blockId: block.id, name: block.name, startedAt, durationMs: now() - startedAt, assigned });
+      current = block.next;
+      continue;
+    }
+
     // Final
-    const vars = [...deps.variables(opts.envIds)];
+    const vars = [...deps.variables(opts.envIds), ...localVars()];
     const fill = (text: string) => {
       const extra = stepVariables([text], steps, prev);
       return interpolate(text, [...vars, ...extra]).text;

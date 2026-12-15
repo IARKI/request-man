@@ -113,7 +113,7 @@ export default function VarInput({
   };
 
   return (
-    <div className="relative flex-1" onMouseMove={onMove} onMouseLeave={() => setTip(null)}>
+    <div className="relative min-w-0 flex-1" onMouseMove={onMove} onMouseLeave={() => setTip(null)}>
       <div ref={back} aria-hidden="true" className={`absolute inset-0 flex items-center overflow-hidden ${className} ${mirrorClassName}`}>
         <span className="whitespace-pre">{parts}</span>
       </div>
