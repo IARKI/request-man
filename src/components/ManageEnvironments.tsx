@@ -26,7 +26,8 @@ export default function ManageEnvironments({ onDone }: { onDone: () => void }) {
 
   const collIndex = Math.max(0, s.collections.findIndex((c) => c.id === sel.c));
   const collection = s.collections[collIndex];
-  const env = collection?.environments.find((e) => e.id === sel.e) ?? collection?.environments[0];
+  // Nothing selected, or a collection selected: show the collection. An environment selected: show only that.
+  const env = sel.e ? collection?.environments.find((e) => e.id === sel.e) : undefined;
   const store = { collections: s.collections, combos: s.combos, selected: s.selected };
 
   const setVars = (vars: Variable[]) => env && s.setVariables(env.id, vars);
@@ -99,7 +100,7 @@ export default function ManageEnvironments({ onDone }: { onDone: () => void }) {
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-raised bg-panel p-3.5">
           <div className="flex items-center justify-between">
-            <div className={label}>Collections · priority ↓</div>
+            <div className={label}>Collections</div>
             <div className="flex gap-1.5">
               <button aria-label="Export all" title="Export all" onClick={() => setExporting({ kind: "all" })} disabled={s.collections.length === 0} className={squareBtn}>
                 <Icon name="export" />
@@ -113,12 +114,23 @@ export default function ManageEnvironments({ onDone }: { onDone: () => void }) {
           {s.collections.map((c, ci) => (
             <div key={c.id} className="flex flex-col gap-1">
               <div className="flex items-center gap-1.5 px-1 py-1">
-                <button onClick={() => setSel({ c: c.id, e: null })} className="flex-1 truncate text-left font-semibold">
+                <button onClick={() => setSel({ c: c.id, e: null })} aria-current={collection?.id === c.id && !env ? "true" : undefined} className={`flex-1 truncate rounded-md px-1.5 py-0.5 text-left font-semibold ${collection?.id === c.id && !env ? "bg-raised" : ""}`}>
                   {c.name}
                 </button>
                 <span className="rounded-full border border-line px-2 py-px text-[10px] text-muted">{c.mode === "one" ? "Pick one" : "Pick many"}</span>
                 <button aria-label={`Move ${c.name} up`} disabled={ci === 0} onClick={() => s.moveCollection(c.id, -1)} className={iconBtn}>↑</button>
                 <button aria-label={`Move ${c.name} down`} disabled={ci === s.collections.length - 1} onClick={() => s.moveCollection(c.id, 1)} className={iconBtn}>↓</button>
+                <button
+                  aria-label={`Add environment to ${c.name}`}
+                  title="Add environment"
+                  onClick={() => {
+                    const id = s.addEnvironment(c.id);
+                    setSel({ c: c.id, e: id });
+                  }}
+                  className={iconBtn}
+                >
+                  <Icon name="plus" size={12} />
+                </button>
               </div>
               {c.environments.map((e, ei) => {
                 const on = collection?.id === c.id && env?.id === e.id;
@@ -138,15 +150,6 @@ export default function ManageEnvironments({ onDone }: { onDone: () => void }) {
                 );
               })}
               {c.environments.length === 0 && <div className="py-1 pl-6 text-xs text-muted">No environments yet</div>}
-              <button
-                onClick={() => {
-                  const id = s.addEnvironment(c.id);
-                  setSel({ c: c.id, e: id });
-                }}
-                className="self-start rounded-lg py-1 pl-6 text-xs text-muted hover:text-fg"
-              >
-                + Environment
-              </button>
             </div>
           ))}
         </aside>
@@ -161,6 +164,8 @@ export default function ManageEnvironments({ onDone }: { onDone: () => void }) {
             </div>
           ) : (
             <>
+              {!env ? (
+                <>
               <section className="grid grid-cols-3 gap-4 rounded-xl border border-raised bg-panel p-4">
                 <label className="flex flex-col gap-1.5">
                   <span className={label}>Collection name</span>
@@ -200,13 +205,41 @@ export default function ManageEnvironments({ onDone }: { onDone: () => void }) {
                 </div>
               </section>
 
-              {!env ? (
+                  {collection.environments.length === 0 && (
                 <div className="flex flex-col items-start gap-3 text-muted">
                   <div>This collection has no environments yet.</div>
                   <button onClick={addEnv} className={ghost}>
                     + Environment
                   </button>
                 </div>
+                  )}
+              <section className="flex flex-col gap-2.5">
+                <div className="font-semibold">Saved combos</div>
+                {s.combos.length === 0 && <div className="text-xs text-muted">None yet. Select environments in the picker and choose “+ Save current”.</div>}
+                <div className="flex flex-wrap gap-2.5">
+                  {s.combos.map((c) => {
+                    const names = c.envIds.map((id) => s.collections.flatMap((x) => x.environments).find((e) => e.id === id)?.name).filter(Boolean);
+                    return (
+                      <div key={c.id} className="flex min-w-48 flex-col gap-1 rounded-xl border border-raised bg-panel px-3.5 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <input
+                            aria-label="Combo name"
+                            value={c.name}
+                            onChange={(e) => s.renameCombo(c.id, e.target.value)}
+                            className="min-w-0 flex-1 bg-transparent font-medium outline-none"
+                          />
+                          <button aria-label={`Delete combo ${c.name}`} onClick={() => s.deleteCombo(c.id)} className={iconBtn}>×</button>
+                        </div>
+                        <div className="text-xs text-muted">{names.join(", ")}</div>
+                        <button onClick={() => setExporting({ kind: "combo", id: c.id })} className="mt-1 self-start text-xs text-muted underline hover:text-fg">
+                          Export for Postman…
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+                </>
               ) : (
                 <>
                   <section className="flex items-end gap-4">
@@ -303,33 +336,6 @@ export default function ManageEnvironments({ onDone }: { onDone: () => void }) {
                   </section>
                 </>
               )}
-
-              <section className="flex flex-col gap-2.5">
-                <div className="font-semibold">Saved combos</div>
-                {s.combos.length === 0 && <div className="text-xs text-muted">None yet. Select environments in the picker and choose “+ Save current”.</div>}
-                <div className="flex flex-wrap gap-2.5">
-                  {s.combos.map((c) => {
-                    const names = c.envIds.map((id) => s.collections.flatMap((x) => x.environments).find((e) => e.id === id)?.name).filter(Boolean);
-                    return (
-                      <div key={c.id} className="flex min-w-48 flex-col gap-1 rounded-xl border border-raised bg-panel px-3.5 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <input
-                            aria-label="Combo name"
-                            value={c.name}
-                            onChange={(e) => s.renameCombo(c.id, e.target.value)}
-                            className="min-w-0 flex-1 bg-transparent font-medium outline-none"
-                          />
-                          <button aria-label={`Delete combo ${c.name}`} onClick={() => s.deleteCombo(c.id)} className={iconBtn}>×</button>
-                        </div>
-                        <div className="text-xs text-muted">{names.join(", ")}</div>
-                        <button onClick={() => setExporting({ kind: "combo", id: c.id })} className="mt-1 self-start text-xs text-muted underline hover:text-fg">
-                          Export for Postman…
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
             </>
           )}
         </main>
