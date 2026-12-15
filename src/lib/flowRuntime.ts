@@ -4,7 +4,7 @@ import { runFlow, type ExecResult, type FlowDeps, type RunOptions } from "./flow
 import type { Flow, FlowRunResult } from "./flowTypes";
 import { cancelRequest, sendRequest } from "./ipc";
 import { resolveVariables, type ResolvedVar } from "./resolve";
-import { applyEnvChanges, applyRequestChanges, builtToScriptRequest, envForVariable, draftToScriptRequest, hasScript, resolvedToMap, responseToScript, scriptInput, writableEnv } from "./scriptApply";
+import { applyEnvChanges, applyRequestChanges, builtToScriptRequest, envForVariable, draftToScriptRequest, hasScript, resolvedToMap, responseToScript, scriptInput, varsToMap, writableEnv } from "./scriptApply";
 import { engine, execute } from "./scriptEngine";
 import { findRequest, rootOf } from "./tree";
 import type { RequestItem } from "./types";
@@ -94,9 +94,10 @@ export function realDeps(): FlowDeps {
       }
       return savedTo;
     },
-    async evalExpression(code, steps, prev) {
-      const resolved = resolvedToMap(varsFor(useEnvStore.getState().selected));
-      return evalFlowExpression(await engine(), code, steps, prev, resolved);
+    async evalExpression(code, steps, prev, scope) {
+      // The same variables and environment the rest of the flow sees, including ones set by blocks during this run.
+      const env = writableEnv(useEnvStore.getState().collections, scope.envIds);
+      return evalFlowExpression(await engine(), code, steps, prev, resolvedToMap(scope.vars), env ? { name: env.name, variables: varsToMap(env.variables) } : null);
     },
   };
 }

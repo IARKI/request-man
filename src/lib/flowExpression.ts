@@ -26,13 +26,15 @@ export function evalFlowExpression(
   steps: Record<string, StepData>,
   prev: string | null,
   resolved: Record<string, string>,
+  /** The environment `rm.env` reads: the highest-priority selected one. */
+  env: { name: string; variables: Record<string, string> } | null = null,
 ): boolean {
   const out = runScript(qjs, `rm.variables.set("__result", String(!!(function () { return (${code}\n); })()));`, {
     phase: "post",
     request: { method: "", url: "", headers: [], body: "" },
     variables: {},
     resolved,
-    env: null,
+    env,
     flow: { steps: Object.fromEntries(Object.entries(steps).map(([k, v]) => [k, stepForScript(v)])), prev },
   });
   if (out.error) throw new Error(out.error);

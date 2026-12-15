@@ -269,6 +269,20 @@ describe("expressions in decisions", () => {
     const no = deps({ "https://x.test/login": ok("u", 200, { token: "other" }) }, { evalExpression });
     expect((await runFlow(flow, no.d, { envIds: [] })).finalId).toBe(dec.else);
   });
+  it("passes the environments and variables in use to JavaScript decisions", async () => {
+    const { flow, dec, good } = authFlow();
+    (flow.blocks[1] as DecisionBlock).branches = [{ ...newBranch("js"), conditions: [{ ...newCondition(), source: { kind: "expression", code: 'rm.variables.get("env") === "staging" && rm.env.name === "Staging" && rm.env.get("region") === "eu"' } }], to: good.id }];
+    let seen: { envIds: string[]; vars: string[] } | null = null;
+    const evalExpression: FlowDeps["evalExpression"] = async (code, steps, prev, scope) => {
+      seen = { envIds: scope.envIds, vars: scope.vars.map((v) => v.key) };
+      const resolved = Object.fromEntries(scope.vars.map((v) => [v.key, v.value]));
+      return evalFlowExpression(qjs, code, steps, prev, resolved, { name: "Staging", variables: { region: "eu" } });
+    };
+    const r = await runFlow(flow, deps({ "https://x.test/login": ok("u", 200, {}) }, { evalExpression }).d, { envIds: ["staging"] });
+    expect(r.finalId).toBe(good.id);
+    expect(seen).toEqual({ envIds: ["staging"], vars: ["env"] });
+    expect(dec.else).not.toBe(good.id);
+  });
   it("reports a broken expression in the trace instead of crashing", async () => {
     const { flow } = authFlow();
     (flow.blocks[1] as DecisionBlock).branches[0].conditions = [{ ...newCondition(), source: { kind: "expression", code: "nope.nope" } }];

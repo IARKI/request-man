@@ -24,7 +24,7 @@ export interface FlowDeps {
   /** Make a Final block's outputs available. Called whenever a Final block is reached. */
   applyOutputs: (outputs: Record<string, string>, where: { session: boolean; saveToEnv: boolean }) => Record<string, string | null> | void;
   /** Evaluate a JavaScript expression with access to the steps so far. */
-  evalExpression?: (code: string, steps: Record<string, StepData>, prev: string | null) => Promise<boolean>;
+  evalExpression?: (code: string, steps: Record<string, StepData>, prev: string | null, scope: { envIds: string[]; vars: ResolvedVar[] }) => Promise<boolean>;
   now?: () => number;
 }
 
@@ -118,7 +118,7 @@ export async function runFlow(flow: Flow, deps: FlowDeps, opts: RunOptions): Pro
     if (block.type === "decision") {
       const envIds = opts.envIds;
       const vars = [...deps.variables(envIds), ...localVars()];
-      const ctx = evalContext(steps, prev, vars, deps);
+      const ctx = evalContext(steps, prev, vars, deps, envIds);
       const evaluated: Extract<TraceStep, { type: "decision" }>["branches"] = [];
       let taken: Branch | null = null;
       for (const br of block.branches) {
@@ -175,14 +175,14 @@ function resolveRequest(block: RequestBlock, deps: FlowDeps): { request: Request
   return req ? { request: req } : { error: "The saved request this block points at was deleted." };
 }
 
-function evalContext(steps: Record<string, StepData>, prev: string | null, vars: ResolvedVar[], deps: FlowDeps): EvalContext {
+function evalContext(steps: Record<string, StepData>, prev: string | null, vars: ResolvedVar[], deps: FlowDeps, envIds: string[]): EvalContext {
   const map = new Map(vars.map((v) => [v.key, v.value]));
   return {
     steps,
     prev,
     variable: (name) => map.get(name),
     interpolate: (text) => interpolate(text, [...vars, ...stepVariables([text], steps, prev)]).text,
-    expression: deps.evalExpression ? (code) => deps.evalExpression!(code, steps, prev) : undefined,
+    expression: deps.evalExpression ? (code) => deps.evalExpression!(code, steps, prev, { envIds, vars }) : undefined,
   };
 }
 
