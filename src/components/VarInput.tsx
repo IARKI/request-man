@@ -11,6 +11,47 @@ interface Option {
 
 const VAR = /\{\{\s*(\$?[\w.-]+)\s*\}\}/g;
 
+/** What a flow offers on top of environment variables: its request steps and the variables its blocks set. */
+export interface FlowRefs {
+  steps: string[];
+  vars: { name: string; by: string }[];
+}
+
+const STEP_FIELDS: [string, string][] = [
+  ["status", "status code"],
+  ["ok", "true for 2xx"],
+  ["time", "response time, ms"],
+  ["size", "size, bytes"],
+  ["body", "whole body as text"],
+  ["body.", "a field of the JSON body"],
+  ["header.", "a response header"],
+];
+const FLOW_COLOR = "#a78bfa";
+
+/** Completions for "steps.…" and "prev.…" while typing inside {{ }}. */
+export function flowOptions(query: string, refs: FlowRefs): Option[] {
+  const q = query.toLowerCase();
+  const out: Option[] = [];
+  const fields = (base: string, who: string) => STEP_FIELDS.forEach(([f, d]) => out.push({ name: `${base}.${f}`, detail: `${d} of ${who}`, from: "Flow step", color: FLOW_COLOR }));
+  const stepM = /^steps\.([\w-]+)\.([\w.-]*)$/.exec(query);
+  if (stepM && refs.steps.includes(stepM[1])) fields(`steps.${stepM[1]}`, `“${stepM[1]}”`);
+  else if (/^prev\.[\w.-]*$/.test(query)) fields("prev", "the previous request");
+  else {
+    for (const k of refs.steps) out.push({ name: `steps.${k}.`, detail: `response of “${k}”`, from: "Flow step", color: FLOW_COLOR });
+    if (refs.steps.length) out.push({ name: "prev.", detail: "response of the previous request", from: "Flow step", color: FLOW_COLOR });
+    for (const v of refs.vars) out.push({ name: v.name, detail: `set by “${v.by}”`, from: "Flow variable", color: FLOW_COLOR });
+  }
+  return out.filter((o) => o.name.toLowerCase().startsWith(q) && o.name.toLowerCase() !== q);
+}
+
+/** Is `name` a reference this flow can fill in? */
+export function flowKnows(name: string, refs?: FlowRefs): boolean {
+  if (!refs) return false;
+  if (refs.vars.some((v) => v.name === name)) return true;
+  const m = /^(?:steps\.([\w-]+)|prev)\.\S+$/.exec(name);
+  return !!m && (m[1] === undefined ? refs.steps.length > 0 : refs.steps.includes(m[1]));
+}
+
 interface Tip {
   x: number;
   y: number;
@@ -27,6 +68,7 @@ export default function VarInput({
   onChange,
   className = "",
   mirrorClassName = "",
+  flowRefs,
   ...rest
 }: {
   value: string;
@@ -34,6 +76,8 @@ export default function VarInput({
   /** Classes for the input box itself (size, border, padding, font). */
   className?: string;
   mirrorClassName?: string;
+  /** Inside a flow: also complete and recognise {{steps.…}}, {{prev.…}} and variables set by blocks. */
+  flowRefs?: FlowRefs;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "className">) {
   const vars = useResolvedVars();
   const back = useRef<HTMLDivElement>(null);
@@ -50,11 +94,12 @@ export default function VarInput({
   const start = open ? caret - open[0].length : -1;
   const options: Option[] = open
     ? [
+        ...(flowRefs ? flowOptions(query, flowRefs) : []),
         ...vars.map((v) => ({ name: v.key, detail: v.secret ? "•••••••• (secret)" : v.value, from: v.from.environment, color: v.from.color })),
         ...DYNAMIC_VARIABLES.map((n) => ({ name: n, detail: dynamicSample(n), from: "Generated", color: "#9aa1ac" })),
       ]
         .filter((o) => o.name.toLowerCase().startsWith(query.toLowerCase()) && o.name !== query)
-        .slice(0, 8)
+        .slice(0, flowRefs ? 12 : 8)
     : [];
   const showList = focused && options.length > 0 && dismissed !== start;
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -75,7 +120,8 @@ export default function VarInput({
     const after = value.slice(caret);
     const tail = /^\s*\}\}/.exec(after);
     const next = value.slice(0, start) + `{{${o.name}}}` + after.slice(tail ? tail[0].length : 0);
-    const at = start + o.name.length + 4;
+    // A name ending in "." is unfinished: leave the caret before the closing braces to keep typing.
+    const at = start + o.name.length + (o.name.endsWith(".") ? 2 : 4);
     onChange(next);
     setDismissed(null);
     requestAnimationFrame(() => {
@@ -90,7 +136,7 @@ export default function VarInput({
   for (const m of value.matchAll(VAR)) {
     const i = m.index ?? 0;
     parts.push(value.slice(last, i));
-    const ok = known.has(m[1]) || DYNAMIC_VARIABLES.includes(m[1]);
+    const ok = known.has(m[1]) || DYNAMIC_VARIABLES.includes(m[1]) || flowKnows(m[1], flowRefs);
     parts.push(
       <span key={i} data-var={m[1]} className={ok ? "text-info" : "text-danger"}>
         {m[0]}
@@ -161,9 +207,9 @@ export default function VarInput({
         className={`relative w-full text-transparent caret-fg selection:bg-accent/30 ${className}`}
         style={{ background: "transparent" }}
       />
-      {tip && !showList && <VarTip tip={tip} />}
+      {tip && !showList && <VarTip tip={tip} flowRefs={flowRefs} />}
       {showList && (
-        <div role="listbox" aria-label="Variables" style={{ left: pos.x, top: pos.y }} className="fixed z-40 w-[340px] overflow-hidden rounded-xl border border-line bg-panel py-1 shadow-2xl">
+        <div role="listbox" aria-label="Variables" style={{ left: pos.x, top: pos.y }} className="fixed z-[60] w-[340px] overflow-hidden rounded-xl border border-line bg-panel py-1 shadow-2xl">
           {options.map((o, i) => (
             <div
               key={o.name}
@@ -190,14 +236,15 @@ export default function VarInput({
   );
 }
 
-function VarTip({ tip }: { tip: Tip }) {
+function VarTip({ tip, flowRefs }: { tip: Tip; flowRefs?: FlowRefs }) {
   const vars = useResolvedVars();
   const v = vars.find((x) => x.key === tip.name);
   const dynamic = DYNAMIC_VARIABLES.includes(tip.name);
+  const fromFlow = !v && !dynamic && flowKnows(tip.name, flowRefs);
   return (
-    <div role="tooltip" style={{ left: tip.x, top: tip.y + 6 }} className="pointer-events-none fixed z-40 max-w-sm rounded-lg border border-line bg-panel px-3 py-2 text-xs shadow-2xl">
+    <div role="tooltip" style={{ left: tip.x, top: tip.y + 6 }} className="pointer-events-none fixed z-[60] max-w-sm rounded-lg border border-line bg-panel px-3 py-2 text-xs shadow-2xl">
       <div className="flex items-center gap-2 font-mono">
-        <span className={v || dynamic ? "text-info" : "text-danger"}>{tip.name}</span>
+        <span className={v || dynamic || fromFlow ? "text-info" : "text-danger"}>{tip.name}</span>
         {v && (
           <span className="flex items-center gap-1.5 font-sans text-muted">
             <span className="h-2 w-2 rounded-full" style={{ background: v.from.color }} />
@@ -210,6 +257,8 @@ function VarTip({ tip }: { tip: Tip }) {
           <div className="mt-1 font-mono break-all">{v.secret ? <span className="text-muted">•••••••• (secret)</span> : v.value === "" ? <span className="text-muted">(empty)</span> : v.value}</div>
           {v.overrides.length > 0 && <div className="mt-1 text-muted">Overrides {v.overrides.join(", ")}</div>}
         </>
+      ) : fromFlow ? (
+        <div className="mt-1 text-muted">Filled in while the flow runs, from the response of that step or from a Set variable block.</div>
       ) : dynamic ? (
         <div className="mt-1 text-muted">Generated fresh each time you send.</div>
       ) : (

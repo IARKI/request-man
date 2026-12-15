@@ -22,7 +22,7 @@ export interface FlowDeps {
   /** Variables in effect for the given environments, including script variables. */
   variables: (envIds: string[]) => ResolvedVar[];
   /** Make a Final block's outputs available. Called whenever a Final block is reached. */
-  applyOutputs: (outputs: Record<string, string>, where: { session: boolean; saveToEnv: boolean }) => void;
+  applyOutputs: (outputs: Record<string, string>, where: { session: boolean; saveToEnv: boolean }) => Record<string, string | null> | void;
   /** Evaluate a JavaScript expression with access to the steps so far. */
   evalExpression?: (code: string, steps: Record<string, StepData>, prev: string | null) => Promise<boolean>;
   now?: () => number;
@@ -148,8 +148,8 @@ export async function runFlow(flow: Flow, deps: FlowDeps, opts: RunOptions): Pro
         assigned[key] = interpolate(a.value, [...vars, ...localVars(), ...extra]).text;
         local[key] = assigned[key];
       }
-      if (Object.keys(assigned).length && (block.useInSession || block.saveToEnv)) deps.applyOutputs(assigned, { session: block.useInSession, saveToEnv: block.saveToEnv });
-      emit({ type: "setvar", blockId: block.id, name: block.name, startedAt, durationMs: now() - startedAt, assigned });
+      const savedTo = Object.keys(assigned).length && (block.useInSession || block.saveToEnv) ? deps.applyOutputs(assigned, { session: block.useInSession, saveToEnv: block.saveToEnv }) : undefined;
+      emit({ type: "setvar", blockId: block.id, name: block.name, startedAt, durationMs: now() - startedAt, assigned, session: block.useInSession, ...(block.saveToEnv && savedTo ? { savedTo } : {}) });
       current = block.next;
       continue;
     }
@@ -163,8 +163,8 @@ export async function runFlow(flow: Flow, deps: FlowDeps, opts: RunOptions): Pro
     const message = fill(block.message);
     const outputs: Record<string, string> = {};
     for (const o of block.outputs) if (o.key.trim()) outputs[o.key.trim()] = fill(o.value);
-    if (Object.keys(outputs).length) deps.applyOutputs(outputs, { session: block.useInSession, saveToEnv: block.saveToEnv });
-    emit({ type: "final", blockId: block.id, name: block.name, startedAt, durationMs: now() - startedAt, outcome: block.outcome, message, outputs });
+    const savedTo = Object.keys(outputs).length ? deps.applyOutputs(outputs, { session: block.useInSession, saveToEnv: block.saveToEnv }) : undefined;
+    emit({ type: "final", blockId: block.id, name: block.name, startedAt, durationMs: now() - startedAt, outcome: block.outcome, message, outputs, session: block.useInSession, ...(block.saveToEnv && savedTo ? { savedTo } : {}) });
     return { outcome: block.outcome, finalId: block.id, message, outputs, trace, error: null };
   }
 }

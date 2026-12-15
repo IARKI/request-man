@@ -7,6 +7,7 @@ import { useCollectionStore } from "../store/collectionStore";
 import { useFlowStore } from "../store/flowStore";
 import { useFlowUi } from "../store/flowUiStore";
 import ConfirmDialog from "./ConfirmDialog";
+import FlowDocs from "./flow/FlowDocs";
 import Icon from "./Icon";
 
 /** Every saved request, flattened. */
@@ -28,6 +29,7 @@ export default function FlowsPanel({ query }: { query: string }) {
   const { openFlowId, openFlow } = useFlowUi();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [docs, setDocs] = useState(false);
   const q = query.trim().toLowerCase();
   const shown = flows.filter((f) => !q || f.name.toLowerCase().includes(q));
   const doomed = flows.find((f) => f.id === confirm);
@@ -39,6 +41,10 @@ export default function FlowsPanel({ query }: { query: string }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between px-3 pb-1 text-[11px] tracking-wide text-muted uppercase">
         Flows
+        <span className="flex gap-0.5">
+        <button aria-label="Flow documentation" title="Flow documentation" className={btn} onClick={() => setDocs(true)}>
+          <Icon name="book" />
+        </button>
         <button
           aria-label="New flow"
           title="New flow"
@@ -51,6 +57,7 @@ export default function FlowsPanel({ query }: { query: string }) {
         >
           <Icon name="plus" />
         </button>
+        </span>
       </div>
       <nav aria-label="Flows" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {flows.length === 0 && (
@@ -111,6 +118,7 @@ export default function FlowsPanel({ query }: { query: string }) {
           );
         })}
       </nav>
+      {docs && <FlowDocs onClose={() => setDocs(false)} />}
       {doomed && (
         <ConfirmDialog
           title={`Delete “${doomed.name}”?`}

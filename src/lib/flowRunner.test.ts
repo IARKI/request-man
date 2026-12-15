@@ -26,7 +26,10 @@ function deps(replies: Record<string, ExecResult | (() => ExecResult)>, over: Pa
     getRequest: () => undefined,
     getFlow: () => undefined,
     variables: () => [{ key: "env", value: "staging", secret: false, from: { collection: "", environment: "Staging", color: "" }, overrides: [] }],
-    applyOutputs: (o, where) => outputs.push({ o, where }),
+    applyOutputs: (o, where) => {
+      outputs.push({ o, where });
+      return Object.fromEntries(Object.keys(o).map((k) => [k, k === "path" ? null : "Acme / Staging"]));
+    },
     ...over,
   };
   return { d, sent, outputs };
@@ -139,12 +142,15 @@ describe("runFlow", () => {
     expect(sent[1].texts).toBe("uid=7&path=/u/7/staging");
     expect(r.message).toBe("/u/7/staging");
     expect(r.trace.map((t) => t.type)).toEqual(["request", "setvar", "request", "final"]);
-    expect(outputs[0]).toEqual({ o: { uid: "7", path: "/u/7/staging" }, where: { session: true, saveToEnv: false } });
+    expect(outputs[0]).toEqual({ o: { uid: "7", path: "/u/7/staging" }, where: { session: true, saveToEnv: true } });
+    const t = r.trace.find((x) => x.type === "setvar");
+    expect(t).toMatchObject({ session: true, savedTo: { uid: "Acme / Staging", path: null } });
   });
 
   it("Set variable with both flags off keeps values to this run only", async () => {
     const set = newSetVarBlock("Set", { x: 0, y: 0 });
     set.useInSession = false;
+    set.saveToEnv = false;
     set.assignments = [{ key: "k", value: "v" }];
     const fin = newFinalBlock("Done", "success", { x: 0, y: 0 });
     fin.message = "{{k}}";

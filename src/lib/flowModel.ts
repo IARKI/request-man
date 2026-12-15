@@ -17,13 +17,16 @@ export const newBranch = (name = "Branch"): Branch => ({ id: id(), name, match: 
 
 export const newDecisionBlock = (name: string, pos: Pos): DecisionBlock => ({ id: id(), type: "decision", name, branches: [newBranch("Branch 1")], else: null, pos });
 
-export const newSetVarBlock = (name: string, pos: Pos): SetVarBlock => ({ id: id(), type: "setvar", name, assignments: [{ key: "", value: "" }], useInSession: true, saveToEnv: false, next: null, pos });
+export const newSetVarBlock = (name: string, pos: Pos): SetVarBlock => ({ id: id(), type: "setvar", name, assignments: [{ key: "", value: "" }], useInSession: true, saveToEnv: true, next: null, pos });
 
-export const newFinalBlock = (name: string, outcome: "success" | "failure", pos: Pos): FinalBlock => ({ id: id(), type: "final", name, outcome, message: "", outputs: [], useInSession: true, saveToEnv: false, pos });
+export const newFinalBlock = (name: string, outcome: "success" | "failure", pos: Pos): FinalBlock => ({ id: id(), type: "final", name, outcome, message: "", outputs: [], useInSession: true, saveToEnv: true, pos });
+
+/** Step names use only letters, numbers, _ and -. Anything else becomes _. */
+export const sanitizeStepName = (name: string): string => name.replace(/[^A-Za-z0-9_-]+/g, "_");
 
 /** A key that is not used by another request block: login, login2, … */
 export function uniqueKey(flow: Flow, wanted: string): string {
-  const base = wanted.replace(/[^\w-]+/g, "_").replace(/^(\d)/, "_$1") || "step";
+  const base = sanitizeStepName(wanted) || "step";
   const used = new Set(flow.blocks.filter((b): b is RequestBlock => b.type === "request").map((b) => b.key));
   let k = base;
   for (let n = 2; used.has(k); n++) k = `${base}${n}`;

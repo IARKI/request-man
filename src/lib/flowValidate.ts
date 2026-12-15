@@ -10,7 +10,7 @@ export interface Issue {
   message: string;
 }
 
-export const KEY_PATTERN = /^[A-Za-z_][\w-]*$/;
+export const KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
 /** Names that already mean something in {{steps.…}} / {{prev.…}}. */
 const RESERVED = new Set(["prev", "steps"]);
 
@@ -89,10 +89,11 @@ export function validateFlow(flow: Flow, ctx: ValidateContext): Issue[] {
   for (const r of requests) seenKeys.set(r.key, (seenKeys.get(r.key) ?? 0) + 1);
 
   for (const b of flow.blocks) {
+    if (b.type !== "request" && !KEY_PATTERN.test(b.name)) err(`"${b.name}" is not a valid block name. Use only letters, numbers, _ and -.`, b.id);
     for (const t of targetsOf(b)) if (!ids.has(t)) err(`${blockLabel(b)} points at a block that no longer exists.`, b.id);
 
     if (b.type === "request") {
-      if (!KEY_PATTERN.test(b.key)) err(`"${b.key}" is not a valid name. Use letters, digits, _ and -, starting with a letter or _.`, b.id);
+      if (!KEY_PATTERN.test(b.key)) err(`"${b.key}" is not a valid name. Use only letters, numbers, _ and -.`, b.id);
       else if (RESERVED.has(b.key)) err(`"${b.key}" is reserved. Pick another name.`, b.id);
       else if ((seenKeys.get(b.key) ?? 0) > 1) err(`Another request block is also named "${b.key}".`, b.id);
       if (!b.next) err(`${b.key}: connect the Done port to the next block.`, b.id);

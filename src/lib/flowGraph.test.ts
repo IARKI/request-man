@@ -122,7 +122,7 @@ describe("graph helpers", () => {
     const f = good();
     expect(uniqueKey(f, "login")).toBe("login2");
     expect(uniqueKey(f, "get user!")).toBe("get_user_");
-    expect(uniqueKey(f, "1st")).toBe("_1st");
+    expect(uniqueKey(f, "1st")).toBe("1st");
   });
   it("normalizeFlow drops connections to missing blocks and fills in defaults", () => {
     const f = good();

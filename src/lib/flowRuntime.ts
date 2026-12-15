@@ -75,6 +75,7 @@ export function realDeps(): FlowDeps {
     getFlow: (id) => useFlowStore.getState().flows.find((f) => f.id === id),
     variables: (envIds) => varsFor(envIds),
     applyOutputs(outputs, where) {
+      const savedTo: Record<string, string | null> = {};
       if (where.session) useScriptVars.getState().replace({ ...useScriptVars.getState().vars, ...outputs });
       if (where.saveToEnv) {
         const { collections, selected } = useEnvStore.getState();
@@ -83,12 +84,15 @@ export function realDeps(): FlowDeps {
         for (const [key, value] of Object.entries(outputs)) {
           const env = envForVariable(collections, selected, key);
           if (env) byEnv.set(env.id, { ...byEnv.get(env.id), [key]: value });
+          const owner = env ? collections.find((c) => c.environments.some((e) => e.id === env.id)) : undefined;
+          savedTo[key] = env ? `${owner ? `${owner.name} / ` : ""}${env.name}` : null;
         }
         for (const [envId, vars] of byEnv) {
           const env = useEnvStore.getState().collections.flatMap((c) => c.environments).find((e) => e.id === envId)!;
           useEnvStore.getState().setVariables(envId, applyEnvChanges(env.variables, { ...Object.fromEntries(env.variables.filter((v) => v.key.trim()).map((v) => [v.key, v.value])), ...vars }));
         }
       }
+      return savedTo;
     },
     async evalExpression(code, steps, prev) {
       const resolved = resolvedToMap(varsFor(useEnvStore.getState().selected));

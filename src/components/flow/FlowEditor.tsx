@@ -91,7 +91,7 @@ function autoConnect(flow: Flow, from: string | null, to: string): Flow {
 function uniqueName(flow: Flow, base: string): string {
   const used = new Set(flow.blocks.map((b) => (b.type === "request" ? b.key : b.name)));
   let n = base;
-  for (let i = 2; used.has(n); i++) n = `${base} ${i}`;
+  for (let i = 2; used.has(n); i++) n = `${base}_${i}`;
   return n;
 }
 
@@ -108,6 +108,7 @@ function Canvas({ flowId }: { flowId: string }) {
   const abort = useRef<AbortController | null>(null);
   const [picking, setPicking] = useState(false);
   const [finalMenu, setFinalMenu] = useState(false);
+  const [lineMenu, setLineMenu] = useState<{ x: number; y: number; source: string; handle: string } | null>(null);
   const [exporting, setExporting] = useState(false);
   // Sizes the canvas measured. Nodes are rebuilt from the flow on every change, so they must carry these or they flash hidden.
   const [sizes, setSizes] = useState<Record<string, { width: number; height: number }>>({});
@@ -216,10 +217,10 @@ function Canvas({ flowId }: { flowId: string }) {
         <button className={tb} onClick={() => setPicking(true)}>
           + Request
         </button>
-        <button className={tb} onClick={() => addBlock((_, pos) => newDecisionBlock("Decision", pos))}>
+        <button className={tb} onClick={() => addBlock((f, pos) => newDecisionBlock(uniqueName(f, "Decision"), pos))}>
           + Decision
         </button>
-        <button className={tb} onClick={() => addBlock((f, pos) => newSetVarBlock(uniqueName(f, "Set variable"), pos))}>
+        <button className={tb} onClick={() => addBlock((f, pos) => newSetVarBlock(uniqueName(f, "Set_variable"), pos))}>
           + Set variable
         </button>
         <span className="relative">
@@ -272,12 +273,19 @@ function Canvas({ flowId }: { flowId: string }) {
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
+            // Click or right-click a line to get its "Remove connection" menu.
+            onEdgeClick={(e, edge) => setLineMenu({ x: e.clientX, y: e.clientY, source: edge.source, handle: edge.sourceHandle ?? "" })}
+            onEdgeContextMenu={(e, edge) => {
+              e.preventDefault();
+              setLineMenu({ x: e.clientX, y: e.clientY, source: edge.source, handle: edge.sourceHandle ?? "" });
+            }}
             onNodesChange={onNodesChange}
             onConnect={onConnect}
             onNodeClick={(_, n) => setSelected(n.id)}
             onPaneClick={() => {
               setSelected(null);
               setFinalMenu(false);
+              setLineMenu(null);
             }}
             onNodesDelete={(ns) => ns.forEach((n) => n.id !== START && deleteBlock(n.id))}
             onEdgesDelete={(es) => es.forEach((e) => e.sourceHandle && edit((f) => connect(f, e.source, e.sourceHandle!, null)))}
@@ -303,6 +311,24 @@ function Canvas({ flowId }: { flowId: string }) {
         {selected === START && <StartInspector flow={flow} onChange={(start) => edit((f) => ({ ...f, start }))} />}
         {block && <FlowInspector flow={flow} block={block} onChange={(b) => edit((f) => ({ ...f, blocks: f.blocks.map((x) => (x.id === b.id ? b : x)) }))} onDelete={() => deleteBlock(block.id)} />}
       </div>
+      {lineMenu && (
+        <>
+          <div className="fixed inset-0 z-30" onMouseDown={() => setLineMenu(null)} onContextMenu={(e) => { e.preventDefault(); setLineMenu(null); }} />
+          <div role="menu" style={{ left: lineMenu.x, top: lineMenu.y }} className="fixed z-40 w-44 rounded-lg border border-line bg-panel py-1 shadow-xl">
+            <button
+              role="menuitem"
+              autoFocus
+              onClick={() => {
+                edit((f) => connect(f, lineMenu.source, lineMenu.handle, null));
+                setLineMenu(null);
+              }}
+              className="flex w-full items-center px-3 py-1.5 text-left text-danger hover:bg-raised"
+            >
+              Remove connection
+            </button>
+          </div>
+        </>
+      )}
       {exporting && <ExportFlowDialog flowId={flow.id} onClose={() => setExporting(false)} />}
       {picking && (
         <RequestPickerDialog

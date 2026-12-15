@@ -174,6 +174,10 @@ export type TraceStep =
       startedAt: number;
       durationMs: number;
       assigned: Record<string, string>;
+      /** For each variable written to an environment: its "Collection / Environment", or null when none was selected. Absent when not saved to an environment. */
+      savedTo?: Record<string, string | null>;
+      /** Also kept in memory until the app closes. */
+      session: boolean;
     }
   | {
       type: "final";
@@ -184,6 +188,8 @@ export type TraceStep =
       outcome: "success" | "failure";
       message: string;
       outputs: Record<string, string>;
+      savedTo?: Record<string, string | null>;
+      session?: boolean;
     };
 
 export interface FlowRunResult {

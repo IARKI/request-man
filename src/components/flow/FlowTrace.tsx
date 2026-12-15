@@ -4,6 +4,23 @@ import type { Issue } from "../../lib/flowValidate";
 
 const TIME = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
 
+/** Variables a block set, with where each one went. */
+function Assigned({ values, savedTo, session }: { values: Record<string, string>; savedTo?: Record<string, string | null>; session?: boolean }) {
+  return (
+    <>
+      {Object.entries(values).map(([k, v]) => (
+        <div key={k} className="flex flex-wrap items-baseline gap-x-2">
+          <span>
+            {k} = {v}
+          </span>
+          {savedTo && (savedTo[k] ? <span className="text-ok">→ saved in environment “{savedTo[k]}”</span> : <span className="text-warn">→ not saved: no environment is selected</span>)}
+        </div>
+      ))}
+      {Object.keys(values).length > 0 && <div className="text-muted">{[session ? "kept until the app closes" : "this run only", savedTo ? "" : "not saved to an environment"].filter(Boolean).join(" · ")}</div>}
+    </>
+  );
+}
+
 function StepRow({ t, onSelect }: { t: TraceStep; onSelect: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const head =
@@ -26,7 +43,7 @@ function StepRow({ t, onSelect }: { t: TraceStep; onSelect: (id: string) => void
       <>
         <span className="rounded bg-cyan-400/15 px-1.5 text-[10px] font-semibold text-cyan-400 uppercase">Set</span>
         <span className="font-semibold">{t.name}</span>
-        <span className="min-w-0 flex-1 truncate text-muted">{Object.keys(t.assigned).join(", ") || "nothing"}</span>
+        <span className="min-w-0 flex-1 truncate text-muted">{Object.keys(t.assigned).join(", ") || "nothing"}{t.savedTo ? ` → ${[...new Set(Object.values(t.savedTo).map((e) => e ?? "no environment"))].join(", ")}` : ""}</span>
       </>
     ) : (
       <>
@@ -63,8 +80,8 @@ function StepRow({ t, onSelect }: { t: TraceStep; onSelect: (id: string) => void
                 ))}
               </div>
             ))}
-          {t.type === "setvar" && Object.entries(t.assigned).map(([k, v]) => <div key={k}>{k} = {v}</div>)}
-          {t.type === "final" && Object.entries(t.outputs).map(([k, v]) => <div key={k}>{k} = {v}</div>)}
+          {t.type === "setvar" && <Assigned values={t.assigned} savedTo={t.savedTo} session={t.session} />}
+          {t.type === "final" && <Assigned values={t.outputs} savedTo={t.savedTo} session={t.session} />}
         </div>
       )}
     </li>

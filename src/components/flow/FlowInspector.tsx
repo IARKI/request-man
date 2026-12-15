@@ -1,12 +1,12 @@
 import { NO_VALUE_OPS, type Branch, type CondOp, type Condition, type CondSource, type DecisionBlock, type FinalBlock, type Flow, type FlowBlock, type RequestBlock, type SetVarBlock } from "../../lib/flowTypes";
 import { OP_TEXT } from "../../lib/flowConditions";
 import { canLinkRequest } from "../../lib/flowDeps";
-import { newBranch, newCondition } from "../../lib/flowModel";
+import { newBranch, newCondition, sanitizeStepName } from "../../lib/flowModel";
 import { useCollectionStore } from "../../store/collectionStore";
 import { useEnvStore } from "../../store/envStore";
 import { useFlowStore } from "../../store/flowStore";
 import { allRequests } from "../FlowsPanel";
-import VarInput from "../VarInput";
+import VarInput, { type FlowRefs } from "../VarInput";
 import RequestPickerDialog from "./RequestPickerDialog";
 import Dialog from "../Dialog";
 import Icon from "../Icon";
@@ -17,6 +17,14 @@ const input = "h-8 w-full rounded-md border border-line bg-bg px-2 text-xs outli
 const mono = `${input} font-mono`;
 const label = "mb-1 block text-[11px] tracking-wide text-muted uppercase";
 const small = "h-6 rounded px-2 text-xs text-muted hover:bg-raised hover:text-fg";
+
+/** Steps and block-set variables a flow's fields can refer to. */
+export function flowRefsOf(flow: Flow): FlowRefs {
+  return {
+    steps: flow.blocks.filter((b): b is RequestBlock => b.type === "request").map((b) => b.key),
+    vars: flow.blocks.flatMap((b) => (b.type === "setvar" ? b.assignments.filter((a) => a.key.trim()).map((a) => ({ name: a.key.trim(), by: b.name })) : [])),
+  };
+}
 
 const Field = ({ title, children, hint }: { title: string; children: React.ReactNode; hint?: string }) => (
   <label className="block">
@@ -52,8 +60,8 @@ export default function FlowInspector({ flow, block, onChange, onDelete }: { flo
       </div>
       {block.type === "request" && <RequestInspector flow={flow} block={block} onChange={onChange} />}
       {block.type === "decision" && <DecisionInspector flow={flow} block={block} onChange={onChange} />}
-      {block.type === "setvar" && <SetVarInspector block={block} onChange={onChange} />}
-      {block.type === "final" && <FinalInspector block={block} onChange={onChange} />}
+      {block.type === "setvar" && <SetVarInspector flow={flow} block={block} onChange={onChange} />}
+      {block.type === "final" && <FinalInspector flow={flow} block={block} onChange={onChange} />}
     </aside>
   );
 }
@@ -74,8 +82,8 @@ function RequestInspector({ flow, block, onChange }: { flow: Flow; block: Reques
   return (
     <>
       <Section title="Step">
-        <Field title="Name" hint={`Later blocks read it as {{steps.${block.key}.status}} or {{steps.${block.key}.body.field}}.`}>
-          <input aria-label="Step name" value={block.key} onChange={(e) => onChange({ ...block, key: e.target.value })} className={mono} />
+        <Field title="Name" hint={`Letters, numbers, _ and - only. Later blocks read it as {{steps.${block.key}.status}} or {{steps.${block.key}.body.field}}.`}>
+          <input aria-label="Step name" value={block.key} title="Letters, numbers, _ and - only" onChange={(e) => onChange({ ...block, key: sanitizeStepName(e.target.value) })} className={mono} />
         </Field>
       </Section>
 
@@ -179,7 +187,7 @@ function sourceOfKind(kind: CondSource["kind"], old: CondSource): CondSource {
   }
 }
 
-function ConditionRow({ c, steps, onChange, onRemove }: { c: Condition; steps: string[]; onChange: (c: Condition) => void; onRemove: () => void }) {
+function ConditionRow({ c, steps, refs, onChange, onRemove }: { c: Condition; steps: string[]; refs: FlowRefs; onChange: (c: Condition) => void; onRemove: () => void }) {
   const s = c.source;
   return (
     <div className="flex flex-col gap-1.5 rounded-lg border border-raised bg-bg/50 p-2">
@@ -219,7 +227,7 @@ function ConditionRow({ c, steps, onChange, onRemove }: { c: Condition; steps: s
               </option>
             ))}
           </select>
-          {!NO_VALUE_OPS.includes(c.op) && <VarInput aria-label="Value" placeholder={c.op === "inRange" ? "200-299" : c.op === "oneOf" ? "401, 403" : "value"} value={c.value} onChange={(value) => onChange({ ...c, value })} className={mono} />}
+          {!NO_VALUE_OPS.includes(c.op) && <VarInput flowRefs={refs} aria-label="Value" placeholder={c.op === "inRange" ? "200-299" : c.op === "oneOf" ? "401, 403" : "value"} value={c.value} onChange={(value) => onChange({ ...c, value })} className={mono} />}
         </>
       )}
     </div>
@@ -238,7 +246,7 @@ function DecisionInspector({ flow, block, onChange }: { flow: Flow; block: Decis
     <>
       <Section title="Decision">
         <Field title="Name">
-          <input aria-label="Decision name" value={block.name} onChange={(e) => onChange({ ...block, name: e.target.value })} className={input} />
+          <input aria-label="Decision name" title="Letters, numbers, _ and - only" value={block.name} onChange={(e) => onChange({ ...block, name: sanitizeStepName(e.target.value) })} className={input} />
         </Field>
         <p className="text-[11px] text-muted">Branches are checked from the top. The first one that matches is taken; if none match, the flow follows Else.</p>
       </Section>
@@ -268,7 +276,7 @@ function DecisionInspector({ flow, block, onChange }: { flow: Flow; block: Decis
             </select>
           )}
           {br.conditions.map((c) => (
-            <ConditionRow key={c.id} c={c} steps={steps} onChange={(n) => setBranch(br.id, { conditions: br.conditions.map((x) => (x.id === c.id ? n : x)) })} onRemove={() => setBranch(br.id, { conditions: br.conditions.filter((x) => x.id !== c.id) })} />
+            <ConditionRow key={c.id} c={c} steps={steps} refs={flowRefsOf(flow)} onChange={(n) => setBranch(br.id, { conditions: br.conditions.map((x) => (x.id === c.id ? n : x)) })} onRemove={() => setBranch(br.id, { conditions: br.conditions.filter((x) => x.id !== c.id) })} />
           ))}
           <button onClick={() => setBranch(br.id, { conditions: [...br.conditions, newCondition()] })} className={`${small} self-start`}>
             + Add condition
@@ -335,13 +343,13 @@ function EnvTarget({ name }: { name: string }) {
 
 /* --------------------------------- set variable --------------------------------- */
 
-function SetVarInspector({ block, onChange }: { block: SetVarBlock; onChange: (b: SetVarBlock) => void }) {
+function SetVarInspector({ flow, block, onChange }: { flow: Flow; block: SetVarBlock; onChange: (b: SetVarBlock) => void }) {
   const set = (i: number, p: Partial<{ key: string; value: string }>) => onChange({ ...block, assignments: block.assignments.map((a, j) => (j === i ? { ...a, ...p } : a)) });
   return (
     <>
       <Section title="Set variable">
         <Field title="Name">
-          <input aria-label="Block name" value={block.name} onChange={(e) => onChange({ ...block, name: e.target.value })} className={input} />
+          <input aria-label="Block name" title="Letters, numbers, _ and - only" value={block.name} onChange={(e) => onChange({ ...block, name: sanitizeStepName(e.target.value) })} className={input} />
         </Field>
         <p className="text-[11px] text-muted">The blocks after this one can use these as {"{{name}}"}.</p>
       </Section>
@@ -355,25 +363,25 @@ function SetVarInspector({ block, onChange }: { block: SetVarBlock; onChange: (b
               </button>
             </div>
             <div className="flex">
-              <VarInput aria-label="Variable value" placeholder="{{steps.login.body.token}}" value={a.value} onChange={(value) => set(i, { value })} className={mono} />
+              <VarInput flowRefs={flowRefsOf(flow)} aria-label="Variable value" placeholder="{{steps.login.body.token}}" value={a.value} onChange={(value) => set(i, { value })} className={mono} />
             </div>
             {block.saveToEnv && <EnvTarget name={a.key} />}
           </div>
         ))}
       </Section>
-      <Section title="Keep">
+      <Section title="Where to keep them">
+        <label className="flex items-start gap-2">
+          <input type="checkbox" checked={block.saveToEnv} onChange={(e) => onChange({ ...block, saveToEnv: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
+          <span>
+            Set environment variable
+            <span className="block text-[11px] text-muted">Kept on disk. Updates the selected environment that already has the variable, else adds it to the last selected one.</span>
+          </span>
+        </label>
         <label className="flex items-start gap-2">
           <input type="checkbox" checked={block.useInSession} onChange={(e) => onChange({ ...block, useInSession: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
           <span>
             Keep as variables until the app closes
             <span className="block text-[11px] text-muted">Same as variables set by scripts. Off: only this run sees them.</span>
-          </span>
-        </label>
-        <label className="flex items-start gap-2">
-          <input type="checkbox" checked={block.saveToEnv} onChange={(e) => onChange({ ...block, saveToEnv: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
-          <span>
-            Also save into the selected environment
-            <span className="block text-[11px] text-muted">Kept on disk. Updates the selected environment that already has the variable, else adds it to the last selected one.</span>
           </span>
         </label>
       </Section>
@@ -383,13 +391,13 @@ function SetVarInspector({ block, onChange }: { block: SetVarBlock; onChange: (b
 
 /* ---------------------------------- final ---------------------------------- */
 
-function FinalInspector({ block, onChange }: { block: FinalBlock; onChange: (b: FinalBlock) => void }) {
+function FinalInspector({ flow, block, onChange }: { flow: Flow; block: FinalBlock; onChange: (b: FinalBlock) => void }) {
   const setOut = (i: number, p: Partial<{ key: string; value: string }>) => onChange({ ...block, outputs: block.outputs.map((o, j) => (j === i ? { ...o, ...p } : o)) });
   return (
     <>
       <Section title="Result">
         <Field title="Name">
-          <input aria-label="Final name" value={block.name} onChange={(e) => onChange({ ...block, name: e.target.value })} className={input} />
+          <input aria-label="Final name" title="Letters, numbers, _ and - only" value={block.name} onChange={(e) => onChange({ ...block, name: sanitizeStepName(e.target.value) })} className={input} />
         </Field>
         <div role="radiogroup" aria-label="Outcome" className="flex rounded-lg bg-bg p-0.5">
           {(["success", "failure"] as const).map((o) => (
@@ -399,7 +407,7 @@ function FinalInspector({ block, onChange }: { block: FinalBlock; onChange: (b: 
           ))}
         </div>
         <Field title="Message" hint="A failure stops a request that runs this flow first.">
-          <VarInput aria-label="Message" placeholder="Signed in as {{steps.login.body.user}}" value={block.message} onChange={(message) => onChange({ ...block, message })} className={input} />
+          <VarInput flowRefs={flowRefsOf(flow)} aria-label="Message" placeholder="Signed in as {{steps.login.body.user}}" value={block.message} onChange={(message) => onChange({ ...block, message })} className={input} />
         </Field>
       </Section>
       <Section title="Output variables" action={<button onClick={() => onChange({ ...block, outputs: [...block.outputs, { key: "", value: "" }] })} className={small}>+ Add</button>}>
@@ -413,7 +421,7 @@ function FinalInspector({ block, onChange }: { block: FinalBlock; onChange: (b: 
               </button>
             </div>
             <div className="flex">
-              <VarInput aria-label="Variable value" placeholder="{{steps.login.body.token}}" value={o.value} onChange={(value) => setOut(i, { value })} className={mono} />
+              <VarInput flowRefs={flowRefsOf(flow)} aria-label="Variable value" placeholder="{{steps.login.body.token}}" value={o.value} onChange={(value) => setOut(i, { value })} className={mono} />
             </div>
             {block.saveToEnv && <EnvTarget name={o.key} />}
           </div>
@@ -421,17 +429,17 @@ function FinalInspector({ block, onChange }: { block: FinalBlock; onChange: (b: 
         {block.outputs.length > 0 && (
           <>
             <label className="flex items-start gap-2">
+              <input type="checkbox" checked={block.saveToEnv} onChange={(e) => onChange({ ...block, saveToEnv: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
+              <span>
+                Set environment variable
+                <span className="block text-[11px] text-muted">Kept on disk. Updates the selected environment that already has the variable, else adds it to the last selected one.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
               <input type="checkbox" checked={block.useInSession} onChange={(e) => onChange({ ...block, useInSession: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
               <span>
                 Use as variables until the app closes
                 <span className="block text-[11px] text-muted">Same as variables set by scripts.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2">
-              <input type="checkbox" checked={block.saveToEnv} onChange={(e) => onChange({ ...block, saveToEnv: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
-              <span>
-                Also save into the selected environment
-                <span className="block text-[11px] text-muted">Kept on disk. Updates the selected environment that already has the variable, else adds it to the last selected one.</span>
               </span>
             </label>
           </>
@@ -497,14 +505,19 @@ function ConnectionsBody({ flow, block, onChange, onClose }: { flow: Flow; block
     <DialogShell title="Connections" intro="Choose where the flow goes next. This is the same as dragging a line from a dot on the block’s right edge." onClose={onClose}>
       {ports.map((p) => (
         <Field key={p.label} title={p.label}>
-          <select aria-label={p.label} value={p.value ?? ""} onChange={(e) => onChange(p.set(e.target.value || null))} className={`${input} ${p.value ? "" : "border-warn/60"}`}>
-            <option value="">Not connected</option>
-            {others.map((b) => (
-              <option key={b.id} value={b.id}>
-                {nameOf(b)}
-              </option>
-            ))}
-          </select>
+          <span className="flex items-center gap-1.5">
+            <select aria-label={p.label} value={p.value ?? ""} onChange={(e) => onChange(p.set(e.target.value || null))} className={`${input} ${p.value ? "" : "border-warn/60"}`}>
+              <option value="">Not connected</option>
+              {others.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {nameOf(b)}
+                </option>
+              ))}
+            </select>
+            <button type="button" aria-label={`Delete connection: ${p.label}`} title="Delete connection" disabled={!p.value} onClick={(e) => { e.preventDefault(); onChange(p.set(null)); }} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-danger/50 bg-danger/15 text-danger enabled:hover:bg-danger/25 disabled:opacity-30">
+              <Icon name="trash" size={14} />
+            </button>
+          </span>
         </Field>
       ))}
     </DialogShell>
@@ -526,14 +539,19 @@ export function StartInspector({ flow, onChange }: { flow: Flow; onChange: (star
         <Dialog label="Connections" onClose={() => setOpen(false)} width={420}>
           <DialogShell title="Connections" intro="Choose the first block of the flow." onClose={() => setOpen(false)}>
             <Field title="First block">
-              <select aria-label="First block" value={flow.start ?? ""} onChange={(e) => onChange(e.target.value || null)} className={`${input} ${flow.start ? "" : "border-warn/60"}`}>
-                <option value="">Not connected</option>
-                {flow.blocks.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.type === "request" ? b.key : b.name}
-                  </option>
-                ))}
-              </select>
+              <span className="flex items-center gap-1.5">
+                <select aria-label="First block" value={flow.start ?? ""} onChange={(e) => onChange(e.target.value || null)} className={`${input} ${flow.start ? "" : "border-warn/60"}`}>
+                  <option value="">Not connected</option>
+                  {flow.blocks.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.type === "request" ? b.key : b.name}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" aria-label="Delete connection" title="Delete connection" disabled={!flow.start} onClick={(e) => { e.preventDefault(); onChange(null); }} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-danger/50 bg-danger/15 text-danger enabled:hover:bg-danger/25 disabled:opacity-30">
+                  <Icon name="trash" size={14} />
+                </button>
+              </span>
             </Field>
           </DialogShell>
         </Dialog>

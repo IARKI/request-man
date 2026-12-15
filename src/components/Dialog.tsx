@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -35,11 +36,13 @@ export default function Dialog({ label, onClose, width = 440, children }: { labe
     };
   }, [onClose]);
 
-  return (
-    <div className="fixed inset-0 z-20 flex items-start justify-center bg-black/60 pt-24" onMouseDown={onClose}>
+  // Rendered on <body> so no panel or canvas, however it is stacked, can sit on top of the dialog or take its scrolling.
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-24" onMouseDown={onClose}>
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} onMouseDown={(e) => e.stopPropagation()} style={{ width }} className="max-h-[80vh] overflow-auto rounded-2xl border border-line bg-panel shadow-2xl outline-none">
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
