@@ -1,6 +1,6 @@
 [package]
 name = "requestman"
-version = "0.1.3"
+version = "0.1.4"
 description = "RequestMan: a light API client with local storage"
 edition = "2021"
 
