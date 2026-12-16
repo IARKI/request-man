@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { contentType, countMatches, parseSetCookies } from "../lib/cookies";
-import { formatBytes, prettyJson } from "../lib/format";
+import { formatBytes } from "../lib/format";
+import type { CodeLanguage } from "../lib/highlight";
 import { CANCELLED } from "../lib/ipc";
+import { detectFormat, formatBody, FORMATS } from "../lib/responseFormat";
 import { useActiveTab } from "../store/requestStore";
-import JsonView from "./JsonView";
+import CodeView from "./CodeView";
 
 type Tab = "body" | "preview" | "headers" | "cookies" | "raw" | "console";
-const HIGHLIGHT_LIMIT = 200_000;
 
 export default function ResponseViewer() {
   const { response, error, busy, script } = useActiveTab();
@@ -14,22 +15,25 @@ export default function ResponseViewer() {
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
 
+  // A format picked by hand applies to the response it was picked for; the next one is detected again.
+  const [picked, setPicked] = useState<{ response: unknown; format: CodeLanguage } | null>(null);
+
   const view = useMemo(() => {
     if (!response) return null;
     const type = contentType(response.headers);
-    const pretty = response.isBinary ? "" : prettyJson(response.body);
     const isImage = response.isBinary && type.startsWith("image/") && !!response.bodyBase64;
     return {
       type,
-      pretty,
-      isJson: !response.isBinary && (pretty !== response.body || /^\s*[[{]/.test(response.body)),
+      detected: response.isBinary ? ("text" as const) : detectFormat(type, response.body),
       isHtml: type === "text/html" && !response.isBinary,
       isImage,
       cookies: parseSetCookies(response.headers),
     };
   }, [response]);
 
-  const shown = tab === "raw" ? (response?.body ?? "") : (view?.pretty ?? "");
+  const format = picked && picked.response === response ? picked.format : (view?.detected ?? "text");
+  const pretty = useMemo(() => (response && !response.isBinary ? formatBody(response.body, format) : ""), [response, format]);
+  const shown = tab === "raw" ? (response?.body ?? "") : pretty;
   const matches = countMatches(shown, query);
   const tabs: Tab[] = ["body", ...(view?.isHtml || view?.isImage ? (["preview"] as const) : []), "headers", "cookies", "raw", ...(script.logs.length || script.error ? (["console"] as const) : [])];
   const current: Tab = tabs.includes(tab) ? tab : "body";
@@ -68,6 +72,15 @@ export default function ResponseViewer() {
                 </button>
               ))}
             </div>
+            {current === "body" && !response.isBinary && (
+              <select aria-label="Show response as" value={format} onChange={(e) => setPicked({ response, format: e.target.value as CodeLanguage })} className="h-7 rounded-lg border border-line pl-2 text-xs">
+                {FORMATS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            )}
             {(current === "body" || current === "raw") && !response.isBinary && (
               <>
                 <input
@@ -106,7 +119,7 @@ export default function ResponseViewer() {
                 <tbody>
                   {response.headers.map(([k, v], i) => (
                     <tr key={i} className="border-b border-raised last:border-0">
-                      <td className="py-1.5 pr-6 align-top whitespace-nowrap text-[#38bdf8]">{k}</td>
+                      <td className="py-1.5 pr-6 align-top whitespace-nowrap text-syn-property">{k}</td>
                       <td className="py-1.5 break-all">{v}</td>
                     </tr>
                   ))}
@@ -120,7 +133,7 @@ export default function ResponseViewer() {
                   <tbody>
                     {view.cookies.map((c, i) => (
                       <tr key={i} className="border-b border-raised last:border-0">
-                        <td className="py-1.5 pr-6 align-top whitespace-nowrap text-[#38bdf8]">{c.name}</td>
+                        <td className="py-1.5 pr-6 align-top whitespace-nowrap text-syn-property">{c.name}</td>
                         <td className="py-1.5 pr-6 align-top break-all">{c.value}</td>
                         <td className="py-1.5 align-top text-muted">{c.attrs}</td>
                       </tr>
@@ -140,34 +153,15 @@ export default function ResponseViewer() {
                 Binary response{view.type ? ` (${view.type})` : ""}, {formatBytes(response.sizeBytes)}. {view.isImage ? "See the Preview tab." : "It cannot be shown as text."}
               </span>
             ) : (
-              <pre className="font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
-                {response.body === "" ? (
-                  <span className="text-muted">Empty response body</span>
-                ) : query ? (
-                  <Highlighted text={shown} query={query} />
-                ) : current === "body" && view.isJson && response.body.length < HIGHLIGHT_LIMIT ? (
-                  <JsonView text={view.pretty} />
-                ) : (
-                  shown
-                )}
-              </pre>
+              response.body === "" ? (
+                <span className="text-xs text-muted">Empty response body</span>
+              ) : (
+                <CodeView text={shown} language={current === "body" ? format : "text"} query={query} />
+              )
             )}
           </div>
         </>
       )}
     </section>
   );
-}
-
-function Highlighted({ text, query }: { text: string; query: string }) {
-  const parts: React.ReactNode[] = [];
-  const t = text.toLowerCase();
-  const q = query.toLowerCase();
-  let from = 0;
-  for (let i = t.indexOf(q); i !== -1 && parts.length < 2000; i = t.indexOf(q, from)) {
-    parts.push(text.slice(from, i), <mark key={i} className="rounded bg-accent/40 text-fg">{text.slice(i, i + q.length)}</mark>);
-    from = i + q.length;
-  }
-  parts.push(text.slice(from));
-  return <>{parts}</>;
 }

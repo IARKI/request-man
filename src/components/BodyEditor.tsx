@@ -1,6 +1,6 @@
 import { useState } from "react";
 import CodeEditor from "./CodeEditor";
-import { prettyJson } from "../lib/format";
+import { prettyJson, prettyXml } from "../lib/format";
 import type { BodyField, BodyType } from "../lib/types";
 import { useActiveTab, useRequestStore } from "../store/requestStore";
 
@@ -15,7 +15,7 @@ const TYPES: { id: BodyType; label: string }[] = [
 const PLACEHOLDER: Record<string, string> = { json: '{\n  "name": "{{userName}}"\n}', text: "Plain text body", xml: "<user>\n  <name>{{userName}}</name>\n</user>" };
 
 export default function BodyEditor() {
-  const { draft } = useActiveTab();
+  const { id, draft } = useActiveTab();
   const patch = useRequestStore((s) => s.patch);
   const { body } = draft;
   const set = (p: Partial<typeof body>) => patch({ body: { ...body, ...p } });
@@ -30,8 +30,8 @@ export default function BodyEditor() {
             {t.label}
           </label>
         ))}
-        {body.type === "json" && (
-          <button onClick={() => set({ content: prettyJson(body.content) })} className="ml-auto h-7 rounded-lg border border-line px-3 text-xs">
+        {(body.type === "json" || body.type === "xml") && (
+          <button onClick={() => set({ content: (body.type === "json" ? prettyJson : prettyXml)(body.content) })} className="ml-auto h-7 rounded-lg border border-line px-3 text-xs">
             Prettify
           </button>
         )}
@@ -39,6 +39,7 @@ export default function BodyEditor() {
       {body.type === "none" && <div className="text-xs text-muted">This request has no body.</div>}
       {raw && (
         <CodeEditor
+          historyKey={id}
           label="Request body"
           language={body.type as "json" | "text" | "xml"}
           value={body.content}

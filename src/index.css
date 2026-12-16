@@ -87,3 +87,8 @@ select option { background: var(--color-panel); color: var(--color-fg); }
 }
 @media (prefers-reduced-motion: reduce) { .react-flow__handle.rm-open { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 35%, transparent); } }
 .react-flow__handle.connectingto, .react-flow__handle.valid { box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-accent) 45%, transparent); }
+
+/* Line numbers for read-only code. They are generated content, so they are never selected or copied. */
+.code-lines { counter-reset: line; }
+.code-lines > div { counter-increment: line; position: relative; padding-left: calc(var(--digits) * 1ch + 1.5ch); }
+.code-lines > div::before { content: counter(line); position: absolute; left: 0; width: calc(var(--digits) * 1ch); text-align: right; color: color-mix(in srgb, var(--color-muted) 60%, transparent); user-select: none; }

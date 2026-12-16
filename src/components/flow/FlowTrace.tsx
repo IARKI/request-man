@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { FlowRunResult, TraceStep } from "../../lib/flowTypes";
 import type { Issue } from "../../lib/flowValidate";
+import { detectFormat, formatBody } from "../../lib/responseFormat";
+import CodeView from "../CodeView";
 
 const TIME = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
 
@@ -71,7 +73,7 @@ function StepRow({ t, onSelect }: { t: TraceStep; onSelect: (id: string) => void
       </div>
       {open && (
         <div className="space-y-1 px-9 pb-2 font-mono text-[11px]">
-          {t.type === "request" && (t.error ? <p className="text-danger">{t.error}</p> : <pre className="max-h-40 overflow-auto rounded bg-bg p-2 whitespace-pre-wrap">{(t.step?.body ?? "").slice(0, 2000)}</pre>)}
+          {t.type === "request" && (t.error ? <p className="text-danger">{t.error}</p> : <StepBody body={(t.step?.body ?? "").slice(0, 2000)} />)}
           {t.type === "decision" &&
             t.branches.map((b) => (
               <div key={b.id}>
@@ -144,5 +146,14 @@ export default function FlowTrace({ issues, run, running, onSelect, onClose }: {
         )}
       </div>
     </section>
+  );
+}
+
+function StepBody({ body }: { body: string }) {
+  const format = detectFormat("", body);
+  return (
+    <div className="max-h-40 overflow-auto rounded bg-bg p-2">
+      <CodeView text={formatBody(body, format)} language={format} />
+    </div>
   );
 }

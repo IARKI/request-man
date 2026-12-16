@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DYNAMIC_VARIABLES } from "../lib/dynamic";
 import { TOKEN_CLASS, tokenizeBody, type Token } from "../lib/highlight";
 import { interpolate } from "../lib/resolve";
 import { typingEdit } from "../lib/typing";
+import { record, redo, undo } from "../lib/undo";
 import { useResolvedVars } from "../lib/useVars";
 import { checkBody } from "../lib/validate";
 
@@ -42,11 +43,13 @@ function pieces(tokens: Token[], range: [number, number] | null) {
  * A code view with line numbers and colours. The textarea on top has transparent text, so typing and
  * selecting stay native; the coloured copy and the line numbers behind it follow its scroll position.
  */
-export default function CodeEditor({ label, language, value, placeholder, onChange }: { label: string; language: "json" | "xml" | "text"; value: string; placeholder: string; onChange: (v: string) => void }) {
+export default function CodeEditor({ historyKey, label, language, value, placeholder, onChange }: { historyKey: string; label: string; language: "json" | "xml" | "text"; value: string; placeholder: string; onChange: (v: string) => void }) {
   const code = useRef<HTMLPreElement>(null);
   const numbers = useRef<HTMLPreElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const vars = useResolvedVars();
+  // Every change is noted here, whether typed or made by a button such as Prettify.
+  useEffect(() => record(historyKey, value, area.current!.selectionStart), [historyKey, value]);
   const problem = useMemo(() => (language === "text" ? null : checkBody(value, language, (v) => interpolate(v, vars).text)), [value, language, vars]);
   const tokens = useMemo(() => tokenizeBody(value, language), [value, language]);
   const lines = useMemo(() => Array.from({ length: value.split("\n").length }, (_, i) => i + 1).join("\n"), [value]);
@@ -108,6 +111,17 @@ export default function CodeEditor({ label, language, value, placeholder, onChan
               if (numbers.current) numbers.current.style.transform = `translateY(${-scrollTop}px)`;
             }}
             onKeyDown={(e) => {
+              // Undo and redo use our history: the browser's own is lost when the text is set from outside.
+              const key = e.key.toLowerCase();
+              if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === "z" || key === "y")) {
+                e.preventDefault();
+                const state = (key === "y" || e.shiftKey ? redo : undo)(historyKey);
+                if (!state) return;
+                const ta = e.currentTarget;
+                onChange(state.value);
+                requestAnimationFrame(() => ta.setSelectionRange(state.caret, state.caret));
+                return;
+              }
               // Leave shortcuts, Shift+Tab (moves focus) and input-method composing to the browser.
               if (e.ctrlKey || e.metaKey || e.nativeEvent.isComposing || (e.key === "Tab" && e.shiftKey)) return;
               const ta = e.currentTarget;
@@ -116,7 +130,7 @@ export default function CodeEditor({ label, language, value, placeholder, onChan
               e.preventDefault();
               if (edit.insert || edit.from !== edit.to) {
                 ta.setSelectionRange(edit.from, edit.to);
-                // execCommand keeps the browser's undo history; setRangeText is the fallback.
+                // execCommand fires a normal input event; setRangeText is the fallback.
                 if (!document.execCommand(edit.insert ? "insertText" : "delete", false, edit.insert)) {
                   ta.setRangeText(edit.insert, edit.from, edit.to, "end");
                   onChange(ta.value);

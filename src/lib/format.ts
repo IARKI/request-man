@@ -1,3 +1,5 @@
+import { checkBody } from "./validate";
+
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
@@ -87,4 +89,55 @@ export function groupByDay<T extends { at: number }>(items: T[], now = Date.now(
     else groups.push({ label, items: [it] });
   }
   return groups;
+}
+
+const XML_PART = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<![^>]*>|<(?:"[^"]*"|'[^']*'|[^<>"'])*>|[^<]+/g;
+
+/**
+ * Re-indent XML one element per line. An element that holds text is kept exactly as typed, because
+ * whitespace there is part of the value. Returns the input unchanged when it is not well-formed.
+ */
+export function prettyXml(src: string): string {
+  if (!src.trim() || /<!DOCTYPE[^>]*\[/i.test(src) || checkBody(src, "xml", () => "x")) return src;
+
+  interface Element {
+    start: number;
+    open: string;
+    close: string;
+    end: number;
+    children: (Element | string)[];
+    verbatim: boolean;
+  }
+  const root: Element = { start: 0, open: "", close: "", end: src.length, children: [], verbatim: false };
+  const stack = [root];
+  for (const m of src.matchAll(XML_PART)) {
+    const part = m[0];
+    const parent = stack[stack.length - 1];
+    if (part.startsWith("</")) {
+      const el = stack.pop()!;
+      el.close = part;
+      el.end = m.index + part.length;
+    } else if (part.startsWith("<![CDATA[") || (part[0] !== "<" && part.trim())) {
+      parent.verbatim = true;
+    } else if (part.startsWith("<!") || part.startsWith("<?") || part.endsWith("/>")) {
+      parent.children.push(part);
+    } else if (part[0] === "<") {
+      const el: Element = { start: m.index, open: part, close: "", end: 0, children: [], verbatim: /\sxml:space\s*=\s*["']preserve["']/.test(part) };
+      parent.children.push(el);
+      stack.push(el);
+    }
+  }
+
+  const lines: string[] = [];
+  const write = (node: Element | string, pad: string) => {
+    if (typeof node === "string") lines.push(pad + node);
+    else if (node.verbatim || node.children.length === 0) lines.push(pad + src.slice(node.start, node.end));
+    else {
+      lines.push(pad + node.open);
+      for (const child of node.children) write(child, `${pad}  `);
+      lines.push(pad + node.close);
+    }
+  };
+  for (const node of root.children) write(node, "");
+  return lines.join("\n");
 }

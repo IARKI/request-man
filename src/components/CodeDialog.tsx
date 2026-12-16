@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { BuiltRequest } from "../lib/buildRequest";
 import { generate, LANGS } from "../lib/codegen";
+import { TOKEN_CLASS } from "../lib/highlight";
 import { METHOD_TEXT, shortMethod } from "./Sidebar";
 import Dialog from "./Dialog";
 
@@ -14,7 +15,7 @@ function Line({ text }: { text: string }) {
   for (const m of text.matchAll(TOKEN)) {
     const i = m.index ?? 0;
     parts.push(text.slice(last, i));
-    const cls = m[1] ? "text-ok" : m[2] ? "text-muted italic" : "text-accent";
+    const cls = TOKEN_CLASS[m[1] ? "string" : m[2] ? "comment" : "keyword"];
     parts.push(
       <span key={i} className={cls}>
         {m[0]}

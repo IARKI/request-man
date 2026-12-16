@@ -91,7 +91,7 @@ const tokenizeJson = (src: string) =>
   scan(src, JSON_TOKEN, (m) => [{ kind: m[1] ? "plain" : m[2] ? (m[3] !== undefined ? "property" : "string") : m[4] ? "keyword" : "number", text: m[0] }]);
 
 const XML_TOKEN = /(<!--[\s\S]*?(?:-->|$))|(<!\[CDATA\[[\s\S]*?(?:\]\]>|$))|<[/?!]?[A-Za-z_][\w:.-]*(?:"[^"]*"|'[^']*'|[^<>"'])*>?/g;
-const XML_INSIDE = /(^<[/?!]?[A-Za-z_][\w:.-]*|[/?]?>$)|("[^"]*"|'[^']*')|([A-Za-z_][\w:.-]*)/g;
+const XML_INSIDE = /(^<[/?!]?[A-Za-z_][\w:.-]*|[/?]?>$)|("[^"]*"|'[^']*'|(?<==)[^\s"'=<>`]+?(?=\s|\/?>$))|([A-Za-z_][\w:.-]*)/g;
 
 const tokenizeXml = (src: string) =>
   scan(src, XML_TOKEN, (m) => {
@@ -100,10 +100,55 @@ const tokenizeXml = (src: string) =>
     return scan(m[0], XML_INSIDE, (p) => [{ kind: p[1] ? "tag" : p[2] ? "string" : "attribute", text: p[0] }]);
   });
 
+const RAW_ELEMENT = /(<(script|style)\b(?:"[^"]*"|'[^']*'|[^<>"'])*>)([\s\S]*?)(?=<\/\2\s*>|$)/gi;
+
+/** HTML is coloured like XML; script contents like JavaScript, and style contents are left plain. */
+function tokenizeHtml(src: string): Token[] {
+  const out: Token[] = [];
+  let last = 0;
+  for (const m of src.matchAll(RAW_ELEMENT)) {
+    out.push(...tokenizeXml(src.slice(last, m.index)), ...tokenizeXml(m[1]));
+    out.push(...(m[2].toLowerCase() === "script" ? tokenize(m[3]) : [{ kind: "plain" as const, text: m[3] }]));
+    last = m.index + m[0].length;
+  }
+  out.push(...tokenizeXml(src.slice(last)));
+  return out.filter((t) => t.text);
+}
+
+const YAML_VALUE = /("(?:\\.|[^"\\])*"|'(?:''|[^'])*')|((?<=^|\s)#.*$)|((?<=^\s*|[:\-[{,]\s+|[[{,])(?:true|false|null|~)(?=\s*(?:$|[,\]}#])))|((?<=^\s*|[:\-[{,]\s+|[[{,])-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?=\s*(?:$|[,\]}#])))/g;
+const YAML_KEY = /^(\s*(?:- +)*)("(?:\\.|[^"\\])*"|'[^']*'|[^\s#'"{[][^#]*?)(\s*:)(?=\s|$)/;
+const YAML_KINDS: TokenKind[] = ["string", "comment", "keyword", "number"];
+
+function tokenizeYaml(src: string): Token[] {
+  const out: Token[] = [];
+  let block: number | null = null; // indentation of the line that opened a | or > block
+  src.split("\n").forEach((line, i) => {
+    if (i) out.push({ kind: "plain", text: "\n" });
+    const indent = line.length - line.trimStart().length;
+    if (block !== null && (!line.trim() || indent > block)) {
+      out.push({ kind: "string", text: line });
+      return;
+    }
+    block = /(?::|-)\s+[|>][+-]?\d*\s*$/.test(line) ? indent : null;
+    const key = YAML_KEY.exec(line);
+    if (key) out.push({ kind: "plain", text: key[1] }, { kind: "property", text: key[2] }, { kind: "plain", text: key[3] });
+    const rest = key ? line.slice(key[0].length) : line;
+    out.push(...scan(rest, YAML_VALUE, (m) => [{ kind: YAML_KINDS[[m[1], m[2], m[3], m[4]].findIndex((g) => g !== undefined)], text: m[0] }]));
+  });
+  return out.filter((t) => t.text);
+}
+
 const VARIABLE = /\{\{\s*\$?[\w.-]+\s*\}\}/g;
 
+export type CodeLanguage = "json" | "xml" | "html" | "yaml" | "text";
+
+const TOKENIZERS: Record<CodeLanguage, (src: string) => Token[]> = { json: tokenizeJson, xml: tokenizeXml, html: tokenizeHtml, yaml: tokenizeYaml, text: (src) => [{ kind: "plain", text: src }] };
+
+/** Colouring for a body in any of the languages, without treating {{variables}} specially. */
+export const tokenizeCode = (src: string, language: CodeLanguage) => TOKENIZERS[language](src);
+
 /** Colouring for a request body. {{variables}} become their own tokens, also inside strings and tags. */
-export function tokenizeBody(src: string, language: "json" | "xml" | "text"): Token[] {
-  const tokens: Token[] = language === "json" ? tokenizeJson(src) : language === "xml" ? tokenizeXml(src) : [{ kind: "plain", text: src }];
+export function tokenizeBody(src: string, language: CodeLanguage): Token[] {
+  const tokens = tokenizeCode(src, language);
   return tokens.flatMap((t) => scan(t.text, VARIABLE, (m) => [{ kind: "variable", text: m[0] }]).map((part) => (part.kind === "plain" ? { kind: t.kind, text: part.text } : part)));
 }
