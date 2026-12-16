@@ -121,8 +121,8 @@ export default function RequestEditor() {
             {t.label}
             {/* The dot is drawn as a shape, like the environment radio: a "•" glyph sits off-centre on some systems. */}
             {t.badge === "•" ? (
-              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-raised">
-                <span className="h-1.5 w-1.5 rounded-full bg-muted" />
+              <span className="flex h-3 w-3 translate-y-px items-center justify-center rounded-full bg-raised">
+                <span className="h-1 w-1 rounded-full bg-muted" />
               </span>
             ) : (
               t.badge && <span className="rounded-full bg-raised px-1.5 text-[11px] text-muted">{t.badge}</span>
