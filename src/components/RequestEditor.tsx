@@ -119,7 +119,14 @@ export default function RequestEditor() {
             className={`-mb-px flex items-center gap-1.5 border-b-2 py-2 ${tab === t.id ? "border-accent text-fg" : "border-transparent text-muted"}`}
           >
             {t.label}
-            {t.badge && <span className="rounded-full bg-raised px-1.5 text-[11px] text-muted">{t.badge}</span>}
+            {/* The dot is drawn as a shape, like the environment radio: a "•" glyph sits off-centre on some systems. */}
+            {t.badge === "•" ? (
+              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-raised">
+                <span className="h-1.5 w-1.5 rounded-full bg-muted" />
+              </span>
+            ) : (
+              t.badge && <span className="rounded-full bg-raised px-1.5 text-[11px] text-muted">{t.badge}</span>
+            )}
           </button>
         ))}
       </div>

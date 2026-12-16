@@ -1,10 +1,7 @@
-import { useScriptVars } from "../store/scriptVarStore";
-import { useMemo, useState } from "react";
-import { buildRequest } from "../lib/buildRequest";
-import { isValidJson, prettyJson } from "../lib/format";
-import { resolveVariables } from "../lib/resolve";
+import { useState } from "react";
+import CodeEditor from "./CodeEditor";
+import { prettyJson } from "../lib/format";
 import type { BodyField, BodyType } from "../lib/types";
-import { useEnvStore } from "../store/envStore";
 import { useActiveTab, useRequestStore } from "../store/requestStore";
 
 const TYPES: { id: BodyType; label: string }[] = [
@@ -22,13 +19,6 @@ export default function BodyEditor() {
   const patch = useRequestStore((s) => s.patch);
   const { body } = draft;
   const set = (p: Partial<typeof body>) => patch({ body: { ...body, ...p } });
-  const collections = useEnvStore((s) => s.collections);
-  const selected = useEnvStore((s) => s.selected);
-  const scriptVars = useScriptVars((s) => s.vars);
-  const jsonOk = useMemo(() => {
-    if (body.type !== "json" || !body.content.trim()) return true;
-    return isValidJson(buildRequest(draft, resolveVariables(collections, selected, null, scriptVars)).body ?? "");
-  }, [body, draft, collections, selected, scriptVars]);
   const raw = body.type === "json" || body.type === "text" || body.type === "xml";
 
   return (
@@ -48,17 +38,13 @@ export default function BodyEditor() {
       </div>
       {body.type === "none" && <div className="text-xs text-muted">This request has no body.</div>}
       {raw && (
-        <>
-          <textarea
-            aria-label="Request body"
-            value={body.content}
-            spellCheck={false}
-            onChange={(e) => set({ content: e.target.value })}
-            placeholder={PLACEHOLDER[body.type]}
-            className="h-36 w-full resize-y rounded-lg border border-line bg-bg p-3 font-mono text-xs outline-none focus:border-accent"
-          />
-          {!jsonOk && <div className="text-xs text-warn">Not valid JSON (checked after variables are filled in).</div>}
-        </>
+        <CodeEditor
+          label="Request body"
+          language={body.type as "json" | "text" | "xml"}
+          value={body.content}
+          placeholder={PLACEHOLDER[body.type]}
+          onChange={(content) => set({ content })}
+        />
       )}
       {(body.type === "urlencoded" || body.type === "form-data") && <FieldsTable files={body.type === "form-data"} rows={body.fields} onChange={(fields) => set({ fields })} />}
     </div>

@@ -1,4 +1,4 @@
-export type TokenKind = "comment" | "string" | "number" | "keyword" | "global" | "property" | "plain";
+export type TokenKind = "comment" | "string" | "number" | "keyword" | "global" | "property" | "tag" | "attribute" | "variable" | "plain";
 export interface Token {
   kind: TokenKind;
   text: string;
@@ -60,11 +60,50 @@ export function tokenize(src: string): Token[] {
 }
 
 export const TOKEN_CLASS: Record<TokenKind, string> = {
-  comment: "text-[#6b7686] italic",
-  string: "text-[#86efac]",
-  number: "text-[#fbbf24]",
-  keyword: "text-[#c4b5fd]",
-  global: "text-[#38bdf8]",
-  property: "text-[#7dd3fc]",
+  comment: "text-syn-comment italic",
+  string: "text-syn-string",
+  number: "text-syn-number",
+  keyword: "text-syn-keyword",
+  global: "text-syn-global",
+  property: "text-syn-property",
+  tag: "text-syn-global",
+  attribute: "text-syn-keyword",
+  variable: "text-info",
   plain: "",
 };
+
+/** Splits text into tokens: each match of `re` goes through `map`, everything between matches stays plain. */
+function scan(src: string, re: RegExp, map: (m: RegExpMatchArray) => Token[]): Token[] {
+  const out: Token[] = [];
+  let last = 0;
+  for (const m of src.matchAll(re)) {
+    if (m.index > last) out.push({ kind: "plain", text: src.slice(last, m.index) });
+    out.push(...map(m));
+    last = m.index + m[0].length;
+  }
+  if (last < src.length) out.push({ kind: "plain", text: src.slice(last) });
+  return out;
+}
+
+const JSON_TOKEN = /(\{\{\s*\$?[\w.-]+\s*\}\})|("(?:\\.|[^"\\\n])*"?)(?=(\s*:)?)|(\b(?:true|false|null)\b)|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+
+const tokenizeJson = (src: string) =>
+  scan(src, JSON_TOKEN, (m) => [{ kind: m[1] ? "plain" : m[2] ? (m[3] !== undefined ? "property" : "string") : m[4] ? "keyword" : "number", text: m[0] }]);
+
+const XML_TOKEN = /(<!--[\s\S]*?(?:-->|$))|(<!\[CDATA\[[\s\S]*?(?:\]\]>|$))|<[/?!]?[A-Za-z_][\w:.-]*(?:"[^"]*"|'[^']*'|[^<>"'])*>?/g;
+const XML_INSIDE = /(^<[/?!]?[A-Za-z_][\w:.-]*|[/?]?>$)|("[^"]*"|'[^']*')|([A-Za-z_][\w:.-]*)/g;
+
+const tokenizeXml = (src: string) =>
+  scan(src, XML_TOKEN, (m) => {
+    if (m[1]) return [{ kind: "comment", text: m[0] }];
+    if (m[2]) return [{ kind: "string", text: m[0] }];
+    return scan(m[0], XML_INSIDE, (p) => [{ kind: p[1] ? "tag" : p[2] ? "string" : "attribute", text: p[0] }]);
+  });
+
+const VARIABLE = /\{\{\s*\$?[\w.-]+\s*\}\}/g;
+
+/** Colouring for a request body. {{variables}} become their own tokens, also inside strings and tags. */
+export function tokenizeBody(src: string, language: "json" | "xml" | "text"): Token[] {
+  const tokens: Token[] = language === "json" ? tokenizeJson(src) : language === "xml" ? tokenizeXml(src) : [{ kind: "plain", text: src }];
+  return tokens.flatMap((t) => scan(t.text, VARIABLE, (m) => [{ kind: "variable", text: m[0] }]).map((part) => (part.kind === "plain" ? { kind: t.kind, text: part.text } : part)));
+}

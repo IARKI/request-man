@@ -12,6 +12,12 @@
   --color-warn: #fbbf24;
   --color-danger: #f87171;
   --color-info: #60a5fa;
+  --color-syn-comment: #6b7686;
+  --color-syn-string: #86efac;
+  --color-syn-number: #fbbf24;
+  --color-syn-keyword: #c4b5fd;
+  --color-syn-global: #38bdf8;
+  --color-syn-property: #7dd3fc;
   --font-sans: Inter, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
@@ -34,6 +40,12 @@ html { color-scheme: dark; }
   --color-warn: #b45309;
   --color-danger: #dc2626;
   --color-info: #2563eb;
+  --color-syn-comment: #6b7280;
+  --color-syn-string: #15803d;
+  --color-syn-number: #b45309;
+  --color-syn-keyword: #7c3aed;
+  --color-syn-global: #0369a1;
+  --color-syn-property: #075985;
 }
 
 /* Native selects ignore theme colors on WebKitGTK, so draw our own. */
