@@ -5,7 +5,8 @@ import type { Issue } from "../../lib/flowValidate";
 const TIME = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 /** Variables a block set, with where each one went. */
-function Assigned({ values, savedTo, session }: { values: Record<string, string>; savedTo?: Record<string, string | null>; session?: boolean }) {
+function Assigned({ values, savedTo, session, skipped }: { values: Record<string, string>; savedTo?: Record<string, string | null>; session?: boolean; skipped?: Record<string, string[]> }) {
+  const kept = session && Object.keys(values).some((k) => !savedTo?.[k]);
   return (
     <>
       {Object.entries(values).map(([k, v]) => (
@@ -16,7 +17,12 @@ function Assigned({ values, savedTo, session }: { values: Record<string, string>
           {savedTo && (savedTo[k] ? <span className="text-ok">→ saved in environment “{savedTo[k]}”</span> : <span className="text-warn">→ not saved: no environment is selected</span>)}
         </div>
       ))}
-      {Object.keys(values).length > 0 && <div className="text-muted">{[session ? "kept until the app closes" : "this run only", savedTo ? "" : "not saved to an environment"].filter(Boolean).join(" · ")}</div>}
+      {Object.entries(skipped ?? {}).map(([k, missing]) => (
+        <div key={k} className="text-warn">
+          {k} not set: {missing.map((m) => `{{${m}}}`).join(", ")} has no value
+        </div>
+      ))}
+      {Object.keys(values).length > 0 && <div className="text-muted">{[kept ? "kept until the app closes" : savedTo && Object.values(savedTo).every(Boolean) ? "" : "this run only", savedTo ? "" : "not saved to an environment"].filter(Boolean).join(" · ")}</div>}
     </>
   );
 }
@@ -80,8 +86,8 @@ function StepRow({ t, onSelect }: { t: TraceStep; onSelect: (id: string) => void
                 ))}
               </div>
             ))}
-          {t.type === "setvar" && <Assigned values={t.assigned} savedTo={t.savedTo} session={t.session} />}
-          {t.type === "final" && <Assigned values={t.outputs} savedTo={t.savedTo} session={t.session} />}
+          {t.type === "setvar" && <Assigned values={t.assigned} savedTo={t.savedTo} session={t.session} skipped={t.skipped} />}
+          {t.type === "final" && <Assigned values={t.outputs} savedTo={t.savedTo} session={t.session} skipped={t.skipped} />}
         </div>
       )}
     </li>

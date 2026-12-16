@@ -199,6 +199,13 @@ const PAGES: { id: string; title: string; body: () => ReactNode }[] = [
         <P>
           The values are also kept in memory, just like variables set by scripts. Every later request, script and flow can use them until you quit the app, and nothing is saved to disk. They take priority over an environment variable with the same name.
         </P>
+        <P>
+          <B>Variables saved into an environment are not kept this way.</B> They are read from their environment, so when you switch environments they switch too. This option only applies to variables that are not saved to an environment, for example when none is selected.
+        </P>
+        <H>A value that has no value</H>
+        <P>
+          If a variable’s value uses a reference that cannot be filled in, for example <C>{"{{steps.login.body.token}}"}</C> when the login request did not run on this path, the variable is <B>not set</B> and keeps its old value. The Run panel says which reference had no value. This protects a good value from being replaced by the reference text.
+        </P>
         <H>Neither option</H>
         <P>Only the rest of the current run sees the variables.</P>
       </>

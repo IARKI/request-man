@@ -140,16 +140,23 @@ export async function runFlow(flow: Flow, deps: FlowDeps, opts: RunOptions): Pro
     if (block.type === "setvar") {
       const vars = [...deps.variables(opts.envIds), ...localVars()];
       const assigned: Record<string, string> = {};
+      const skipped: Record<string, string[]> = {};
       for (const a of block.assignments) {
         const key = a.key.trim();
         if (!key) continue;
         const extra = stepVariables([a.value], steps, prev);
         // Later assignments in the same block may use the earlier ones.
-        assigned[key] = interpolate(a.value, [...vars, ...localVars(), ...extra]).text;
-        local[key] = assigned[key];
+        const r = interpolate(a.value, [...vars, ...localVars(), ...extra]);
+        // A value that still holds an unknown {{reference}} (for example a step that did not run on this path) is not set, so it never overwrites a good value with the reference text.
+        if (r.missing.length) {
+          skipped[key] = r.missing;
+          continue;
+        }
+        assigned[key] = r.text;
+        local[key] = r.text;
       }
       const savedTo = Object.keys(assigned).length && (block.useInSession || block.saveToEnv) ? deps.applyOutputs(assigned, { session: block.useInSession, saveToEnv: block.saveToEnv }) : undefined;
-      emit({ type: "setvar", blockId: block.id, name: block.name, startedAt, durationMs: now() - startedAt, assigned, session: block.useInSession, ...(block.saveToEnv && savedTo ? { savedTo } : {}) });
+      emit({ type: "setvar", blockId: block.id, name: block.name, startedAt, durationMs: now() - startedAt, assigned, session: block.useInSession, ...(block.saveToEnv && savedTo ? { savedTo } : {}), ...(Object.keys(skipped).length ? { skipped } : {}) });
       current = block.next;
       continue;
     }
@@ -158,13 +165,20 @@ export async function runFlow(flow: Flow, deps: FlowDeps, opts: RunOptions): Pro
     const vars = [...deps.variables(opts.envIds), ...localVars()];
     const fill = (text: string) => {
       const extra = stepVariables([text], steps, prev);
-      return interpolate(text, [...vars, ...extra]).text;
+      return interpolate(text, [...vars, ...extra]);
     };
-    const message = fill(block.message);
+    const message = fill(block.message).text;
     const outputs: Record<string, string> = {};
-    for (const o of block.outputs) if (o.key.trim()) outputs[o.key.trim()] = fill(o.value);
+    const skipped: Record<string, string[]> = {};
+    for (const o of block.outputs) {
+      if (!o.key.trim()) continue;
+      const r = fill(o.value);
+      // Same rule as Set variable: never write an unresolved {{reference}} as a value.
+      if (r.missing.length) skipped[o.key.trim()] = r.missing;
+      else outputs[o.key.trim()] = r.text;
+    }
     const savedTo = Object.keys(outputs).length ? deps.applyOutputs(outputs, { session: block.useInSession, saveToEnv: block.saveToEnv }) : undefined;
-    emit({ type: "final", blockId: block.id, name: block.name, startedAt, durationMs: now() - startedAt, outcome: block.outcome, message, outputs, session: block.useInSession, ...(block.saveToEnv && savedTo ? { savedTo } : {}) });
+    emit({ type: "final", blockId: block.id, name: block.name, startedAt, durationMs: now() - startedAt, outcome: block.outcome, message, outputs, session: block.useInSession, ...(block.saveToEnv && savedTo ? { savedTo } : {}), ...(Object.keys(skipped).length ? { skipped } : {}) });
     return { outcome: block.outcome, finalId: block.id, message, outputs, trace, error: null };
   }
 }

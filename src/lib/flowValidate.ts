@@ -1,5 +1,6 @@
 import { requestTexts } from "./buildRequest";
 import { referencedSteps } from "./flowRefs";
+import { extractVariables } from "./resolve";
 import type { Condition, Flow, FlowBlock, RequestBlock } from "./flowTypes";
 import { targetsOf } from "./flowModel";
 import type { RequestItem } from "./types";
@@ -156,6 +157,11 @@ export function validateFlow(flow: Flow, ctx: ValidateContext): Issue[] {
   const byKey = new Map(requests.map((r) => [r.key, r]));
   for (const b of flow.blocks) {
     const before = ancestorsOf(flow, b.id);
+    // {{auth.body.token}} instead of {{steps.auth.body.token}}: the step name needs "steps." in front.
+    for (const name of new Set(referencingTexts(b).flatMap(extractVariables))) {
+      const m = /^([\w-]+)\.(?:status|statusText|ok|time|timeMs|size|body|json|header)(?:\.|$)/.exec(name);
+      if (m && byKey.has(m[1]) && m[1] !== "steps" && m[1] !== "prev") err(`${blockLabel(b)} uses {{${name}}}, but a step’s response is read as {{steps.${name}}}.`, b.id);
+    }
     for (const key of new Set(referencingTexts(b).flatMap(referencedSteps))) {
       const target = byKey.get(key);
       if (!target) err(`${blockLabel(b)} uses {{steps.${key}…}} but no request block is named "${key}".`, b.id);

@@ -76,7 +76,8 @@ export function realDeps(): FlowDeps {
     variables: (envIds) => varsFor(envIds),
     applyOutputs(outputs, where) {
       const savedTo: Record<string, string | null> = {};
-      if (where.session) useScriptVars.getState().replace({ ...useScriptVars.getState().vars, ...outputs });
+      // A variable saved into an environment is read from there, so a kept copy would keep shadowing it after the environment is switched.
+      const inSession: Record<string, string> = where.session ? { ...outputs } : {};
       if (where.saveToEnv) {
         const { collections, selected } = useEnvStore.getState();
         // Each variable goes to the highest-priority selected environment that already has it, else to the highest-priority one.
@@ -86,12 +87,18 @@ export function realDeps(): FlowDeps {
           if (env) byEnv.set(env.id, { ...byEnv.get(env.id), [key]: value });
           const owner = env ? collections.find((c) => c.environments.some((e) => e.id === env.id)) : undefined;
           savedTo[key] = env ? `${owner ? `${owner.name} / ` : ""}${env.name}` : null;
+          if (env) delete inSession[key];
         }
+        // Drop a copy left by an earlier run or script.
+        const kept = { ...useScriptVars.getState().vars };
+        for (const [key, to] of Object.entries(savedTo)) if (to) delete kept[key];
+        useScriptVars.getState().replace(kept);
         for (const [envId, vars] of byEnv) {
           const env = useEnvStore.getState().collections.flatMap((c) => c.environments).find((e) => e.id === envId)!;
           useEnvStore.getState().setVariables(envId, applyEnvChanges(env.variables, { ...Object.fromEntries(env.variables.filter((v) => v.key.trim()).map((v) => [v.key, v.value])), ...vars }));
         }
       }
+      if (Object.keys(inSession).length) useScriptVars.getState().replace({ ...useScriptVars.getState().vars, ...inSession });
       return savedTo;
     },
     async evalExpression(code, steps, prev, scope) {

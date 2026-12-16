@@ -22,3 +22,19 @@ describe("flow reference completion", () => {
     expect(flowKnows("steps.login.status", undefined)).toBe(false);
   });
 });
+
+describe("step reference without steps.", () => {
+  it("is an error that says what to write", async () => {
+    const { newFlow, newRequestBlock, newSetVarBlock, newFinalBlock } = await import("./flowModel");
+    const { validateFlow } = await import("./flowValidate");
+    const req = newRequestBlock("auth", { x: 0, y: 0 });
+    (req.source as { kind: string; requestId?: string }).kind = "linked";
+    const set = newSetVarBlock("Set", { x: 0, y: 0 });
+    set.assignments = [{ key: "token", value: "{{auth.body.response.token}}" }];
+    const fin = newFinalBlock("Done", "success", { x: 0, y: 0 });
+    req.next = set.id;
+    set.next = fin.id;
+    const issues = validateFlow({ ...newFlow("F"), start: req.id, blocks: [req, set, fin] }, { getRequest: () => undefined });
+    expect(issues.some((i) => i.level === "error" && i.message.includes("{{steps.auth.body.response.token}}"))).toBe(true);
+  });
+});

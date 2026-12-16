@@ -241,6 +241,7 @@ function VarTip({ tip, flowRefs }: { tip: Tip; flowRefs?: FlowRefs }) {
   const v = vars.find((x) => x.key === tip.name);
   const dynamic = DYNAMIC_VARIABLES.includes(tip.name);
   const fromFlow = !v && !dynamic && flowKnows(tip.name, flowRefs);
+  const hint = !v && !dynamic && !fromFlow && !!flowRefs && flowRefs.steps.includes(tip.name.split(".")[0]) && tip.name.includes(".");
   return (
     <div role="tooltip" style={{ left: tip.x, top: tip.y + 6 }} className="pointer-events-none fixed z-[60] max-w-sm rounded-lg border border-line bg-panel px-3 py-2 text-xs shadow-2xl">
       <div className="flex items-center gap-2 font-mono">
@@ -262,7 +263,15 @@ function VarTip({ tip, flowRefs }: { tip: Tip; flowRefs?: FlowRefs }) {
       ) : dynamic ? (
         <div className="mt-1 text-muted">Generated fresh each time you send.</div>
       ) : (
-        <div className="mt-1 text-danger">Not defined. Select an environment that has it, or add it to the collection’s variables.</div>
+        <div className="mt-1 text-danger">
+          {hint ? (
+            <>
+              Not defined. To read a step’s response, write <span className="font-mono">{`{{steps.${tip.name}}}`}</span>.
+            </>
+          ) : (
+            "Not defined. Select an environment that has it, or add it to the collection’s variables."
+          )}
+        </div>
       )}
     </div>
   );

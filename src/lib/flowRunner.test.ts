@@ -147,6 +147,19 @@ describe("runFlow", () => {
     expect(t).toMatchObject({ session: true, savedTo: { uid: "Acme / Staging", path: null } });
   });
 
+  it("never writes an unresolved {{reference}} as a value, in Set variable or Final", async () => {
+    const set = newSetVarBlock("Set", { x: 0, y: 0 });
+    set.assignments = [{ key: "token", value: "{{steps.login.body.token}}" }, { key: "ok", value: "yes" }];
+    const fin = newFinalBlock("Done", "success", { x: 0, y: 0 });
+    fin.outputs = [{ key: "again", value: "{{steps.login.body.token}}" }, { key: "fine", value: "1" }];
+    set.next = fin.id;
+    const { d, outputs } = deps({});
+    const r = await runFlow({ ...newFlow("S"), start: set.id, blocks: [set, fin] }, d, { envIds: [] });
+    expect(outputs.map((o) => o.o)).toEqual([{ ok: "yes" }, { fine: "1" }]);
+    expect(r.trace[0]).toMatchObject({ type: "setvar", assigned: { ok: "yes" }, skipped: { token: ["steps.login.body.token"] } });
+    expect(r.trace[1]).toMatchObject({ type: "final", outputs: { fine: "1" }, skipped: { again: ["steps.login.body.token"] } });
+  });
+
   it("Set variable with both flags off keeps values to this run only", async () => {
     const set = newSetVarBlock("Set", { x: 0, y: 0 });
     set.useInSession = false;

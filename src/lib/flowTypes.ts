@@ -178,6 +178,8 @@ export type TraceStep =
       savedTo?: Record<string, string | null>;
       /** Also kept in memory until the app closes. */
       session: boolean;
+      /** Variables left alone because their value used something that has no value: name → the missing references. */
+      skipped?: Record<string, string[]>;
     }
   | {
       type: "final";
@@ -190,6 +192,7 @@ export type TraceStep =
       outputs: Record<string, string>;
       savedTo?: Record<string, string | null>;
       session?: boolean;
+      skipped?: Record<string, string[]>;
     };
 
 export interface FlowRunResult {

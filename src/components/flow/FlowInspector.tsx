@@ -381,7 +381,7 @@ function SetVarInspector({ flow, block, onChange }: { flow: Flow; block: SetVarB
           <input type="checkbox" checked={block.useInSession} onChange={(e) => onChange({ ...block, useInSession: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
           <span>
             Keep as variables until the app closes
-            <span className="block text-[11px] text-muted">Same as variables set by scripts. Off: only this run sees them.</span>
+            <span className="block text-[11px] text-muted">Same as variables set by scripts. Used for variables not saved to an environment: those are read from their environment instead, so switching environments switches them. Off: only this run sees them.</span>
           </span>
         </label>
       </Section>
@@ -439,7 +439,7 @@ function FinalInspector({ flow, block, onChange }: { flow: Flow; block: FinalBlo
               <input type="checkbox" checked={block.useInSession} onChange={(e) => onChange({ ...block, useInSession: e.target.checked })} className="mt-0.5 accent-[#a78bfa]" />
               <span>
                 Use as variables until the app closes
-                <span className="block text-[11px] text-muted">Same as variables set by scripts.</span>
+                <span className="block text-[11px] text-muted">Same as variables set by scripts. Used for variables not saved to an environment.</span>
               </span>
             </label>
           </>
