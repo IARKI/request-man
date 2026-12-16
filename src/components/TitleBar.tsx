@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import pkg from "../../package.json";
 
 const BUTTON = "flex h-full w-11 items-center justify-center text-muted";
 const ICON = { width: 10, height: 10, viewBox: "0 0 10 10", fill: "none", stroke: "currentColor", "aria-hidden": true } as const;
@@ -26,6 +27,7 @@ export default function TitleBar() {
       <span className="pointer-events-none flex items-center gap-2 font-semibold">
         <img src="/images/logo.png" alt="" className="h-5 w-auto rounded" />
         RequestMan
+        <span className="text-xs font-normal text-muted">v{pkg.version}</span>
       </span>
       {desktop && (
         <div className="flex h-full">

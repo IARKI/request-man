@@ -61,7 +61,7 @@ export default function RequestEditor() {
   ];
 
   return (
-    <section className="flex shrink-0 flex-col gap-3 p-4">
+    <section className="flex min-h-0 flex-1 flex-col gap-3 p-4">
       <div className="flex items-center gap-2 text-xs text-muted">
         <span className="shrink-0">{path ?? "Unsaved"} /</span>
         <input
@@ -131,7 +131,7 @@ export default function RequestEditor() {
         ))}
       </div>
 
-      <div className="max-h-[34vh] min-h-24 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === "params" && <KeyValueEditor rows={draft.params} onChange={(params) => patch({ params, url: urlWithParams(draft.url, params) })} keyPlaceholder="name" />}
         {tab === "headers" && <HeadersEditor rows={draft.headers} onChange={(headers) => patch({ headers })} built={built} />}
         {tab === "body" && <BodyEditor />}

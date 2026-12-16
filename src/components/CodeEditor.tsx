@@ -57,8 +57,8 @@ export default function CodeEditor({ label, language, value, placeholder, onChan
   const unknown = (text: string) => !known.has(text.slice(2, -2).trim());
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex h-44 min-h-24 w-full resize-y overflow-hidden rounded-lg border border-line bg-bg focus-within:border-accent">
+    <div className="flex min-h-24 flex-1 flex-col">
+      <div className="flex min-h-0 w-full flex-1 overflow-hidden rounded-lg border border-line bg-bg focus-within:border-accent">
         <div aria-hidden="true" className="shrink-0 overflow-hidden border-r border-raised bg-panel/50">
           <pre ref={numbers} className={`min-w-10 px-2 py-3 text-right text-muted/60 select-none ${TEXT}`}>
             {lines}

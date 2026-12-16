@@ -6,6 +6,7 @@ import RequestEditor from "./components/RequestEditor";
 import SaveRequestDialog from "./components/SaveRequestDialog";
 import { applyRequestEnvs, useRequestEnvStore } from "./store/requestEnvStore";
 import SettingsDialog from "./components/SettingsDialog";
+import SplitPane from "./components/SplitPane";
 import Sidebar from "./components/Sidebar";
 import TabStrip from "./components/TabStrip";
 import TitleBar from "./components/TitleBar";
@@ -152,10 +153,7 @@ function Workspace() {
                 <div className="flex flex-1 items-center justify-center text-muted">Pick a flow on the left, or create one with +.</div>
               )
             ) : (
-              <>
-                <RequestEditor key={activeId} />
-                <ResponseViewer />
-              </>
+              <SplitPane top={<RequestEditor key={activeId} />} bottom={<ResponseViewer />} />
             )}
           </main>
         </div>
