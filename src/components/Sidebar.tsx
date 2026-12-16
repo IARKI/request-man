@@ -68,7 +68,7 @@ export default function Sidebar() {
 
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-raised bg-panel">
-      <div className="flex h-12 shrink-0 items-center gap-2 px-2">
+      <div className="flex h-12 shrink-0 items-center border-b border-raised px-2">
         <div role="tablist" aria-label="Sidebar" className="flex flex-1 rounded-lg bg-bg p-0.5">
           {(["collections", "history", "flows"] as const).map((v) => (
             <button
@@ -86,7 +86,7 @@ export default function Sidebar() {
           ))}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5 px-2 pb-2">
+      <div className="flex shrink-0 items-center gap-1.5 px-2 py-2">
         <input
           type="search"
           aria-label={view === "history" ? "Search history" : view === "flows" ? "Search flows" : "Search collections"}
@@ -94,11 +94,11 @@ export default function Sidebar() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-          className="h-7 min-w-0 flex-1 rounded-lg border border-line bg-bg px-2.5 text-xs outline-none placeholder:text-muted focus:border-accent"
+          className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-bg px-2.5 text-xs outline-none placeholder:text-muted focus:border-accent"
         />
         {view === "collections" && (
           <>
-            <button onClick={() => setDialog({ kind: "import" })} className="h-6 rounded px-1.5 text-xs text-muted hover:bg-raised hover:text-fg">
+            <button onClick={() => setDialog({ kind: "import" })} className="h-8 rounded px-1.5 text-xs text-muted hover:bg-raised hover:text-fg">
               Import
             </button>
             <button aria-label="New collection" title="New collection" onClick={newCollection} className={act}>

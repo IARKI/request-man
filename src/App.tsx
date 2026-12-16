@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import EnvPicker from "./components/EnvPicker";
+import Icon from "./components/Icon";
 import ManageEnvironments from "./components/ManageEnvironments";
 import RequestEditor from "./components/RequestEditor";
 import SaveRequestDialog from "./components/SaveRequestDialog";
@@ -7,6 +8,7 @@ import { applyRequestEnvs, useRequestEnvStore } from "./store/requestEnvStore";
 import SettingsDialog from "./components/SettingsDialog";
 import Sidebar from "./components/Sidebar";
 import TabStrip from "./components/TabStrip";
+import TitleBar from "./components/TitleBar";
 import ResponseViewer from "./components/ResponseViewer";
 import { buildRequest, requestTexts } from "./lib/buildRequest";
 import { extractVariables, resolveVariables } from "./lib/resolve";
@@ -24,6 +26,17 @@ import { useSettingsStore } from "./store/settingsStore";
 import { useActiveTab, useRequestStore } from "./store/requestStore";
 
 export default function App() {
+  return (
+    <div className="flex h-full flex-col">
+      <TitleBar />
+      <div className="min-h-0 flex-1">
+        <Workspace />
+      </div>
+    </div>
+  );
+}
+
+function Workspace() {
   const { collections, selected, load } = useEnvStore();
   const loadCollections = useCollectionStore((s) => s.load);
   const loadHistory = useHistoryStore((s) => s.load);
@@ -106,47 +119,46 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-raised bg-panel px-4">
-        <span className="flex items-center gap-2.5 font-semibold">
-          <img src="/images/logo.png" alt="" className="h-7 w-auto rounded-md" />
-          RequestMan
-        </span>
-        <div className="flex items-center gap-2">
-          <button onClick={() => setSettingsOpen(true)} className="h-9 rounded-lg border border-raised px-3 text-muted hover:text-fg">
-            Settings
-          </button>
-          <EnvPicker used={used} missing={missing} onManage={() => setManaging(true)} />
-        </div>
-      </header>
-      {notices.length > 0 && (
-        <div role="alert" className="flex flex-col gap-1 border-b border-danger/40 bg-danger/10 px-4 py-2 text-danger">
-          {notices.map((n) => (
-            <div key={n.key} className="flex items-start gap-3">
-              <span className="flex-1">{n.text}</span>
-              <button onClick={() => useNotices.getState().clear(n.key)} className="shrink-0 underline">
-                Dismiss
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
       <div className="flex min-h-0 flex-1">
         <Sidebar />
-        <main className="flex min-w-0 flex-1 flex-col">
-          {view === "flows" ? (
-            openFlowId ? (
-              <FlowEditor flowId={openFlowId} />
-            ) : (
-              <div className="flex flex-1 items-center justify-center text-muted">Pick a flow on the left, or create one with +.</div>
-            )
-          ) : (
-            <>
-              <TabStrip />
-              <RequestEditor key={activeId} />
-              <ResponseViewer />
-            </>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* One row: the request tabs on the left, settings and environments on the right. */}
+          <header className="flex h-12 shrink-0 bg-panel">
+            {view === "flows" ? <div className="flex-1 border-b border-raised" /> : <TabStrip />}
+            <div className="flex shrink-0 items-center gap-2 border-b border-raised px-2">
+              <button aria-label="Settings" title="Settings" onClick={() => setSettingsOpen(true)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-raised text-muted hover:text-fg">
+                <Icon name="gear" size={16} />
+              </button>
+              <EnvPicker used={used} missing={missing} onManage={() => setManaging(true)} />
+            </div>
+          </header>
+          {notices.length > 0 && (
+            <div role="alert" className="flex flex-col gap-1 border-b border-danger/40 bg-danger/10 px-4 py-2 text-danger">
+              {notices.map((n) => (
+                <div key={n.key} className="flex items-start gap-3">
+                  <span className="flex-1">{n.text}</span>
+                  <button onClick={() => useNotices.getState().clear(n.key)} className="shrink-0 underline">
+                    Dismiss
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
-        </main>
+          <main className="flex min-h-0 flex-1 flex-col">
+            {view === "flows" ? (
+              openFlowId ? (
+                <FlowEditor flowId={openFlowId} />
+              ) : (
+                <div className="flex flex-1 items-center justify-center text-muted">Pick a flow on the left, or create one with +.</div>
+              )
+            ) : (
+              <>
+                <RequestEditor key={activeId} />
+                <ResponseViewer />
+              </>
+            )}
+          </main>
+        </div>
       </div>
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {saveDialogFor && <SaveRequestDialog key={saveDialogFor} tabId={saveDialogFor} />}

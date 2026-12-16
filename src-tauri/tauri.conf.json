@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "RequestMan", "width": 1280, "height": 800, "minWidth": 900, "minHeight": 600, "dragDropEnabled": false }
+      { "title": "RequestMan", "width": 1280, "height": 800, "minWidth": 900, "minHeight": 600, "dragDropEnabled": false, "decorations": false }
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' about:; object-src 'none'; base-uri 'self'",

@@ -51,7 +51,7 @@ export default function EnvPicker({ used, missing, onManage }: { used: string[];
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label="Choose environments"
-        className={`flex h-9 items-center gap-2.5 rounded-lg border bg-bg px-3 ${open ? "border-accent" : "border-raised"}`}
+        className={`flex h-8 items-center gap-2.5 rounded-lg border bg-bg px-3 ${open ? "border-accent" : "border-raised"}`}
       >
         <span className="flex">
           {chosen.map((e) => (
